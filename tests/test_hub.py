@@ -1,10 +1,11 @@
 import glob
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 import requests
 import yaml
+from huggingface_hub.utils import HfHubHTTPError
 
 from evaluate.hub import push_to_hub
 from tests.test_metric import DummyMetric
@@ -141,8 +142,16 @@ class TestHub(TestCase):
             )
 
     def test_push_metric_invalid_dataset_type(self, metadata_update):
+        self._test_push_metric_invalid_dataset_type(metadata_update, requests.HTTPError())
+
+    def test_push_metric_invalid_dataset_type_hf_hub_error(self, metadata_update):
+        self._test_push_metric_invalid_dataset_type(
+            metadata_update, HfHubHTTPError("Repository Not Found", response=MagicMock())
+        )
+
+    def _test_push_metric_invalid_dataset_type(self, metadata_update, error):
         with patch("evaluate.hub.dataset_info") as mock_dataset_info:
-            mock_dataset_info.side_effect = requests.HTTPError()
+            mock_dataset_info.side_effect = error
             push_to_hub(
                 model_id="username/repo",
                 metric_value=self.result["accuracy"],
@@ -159,8 +168,14 @@ class TestHub(TestCase):
             )
 
     def test_push_metric_invalid_model_id(self, metadata_update):
+        self._test_push_metric_invalid_model_id(requests.HTTPError())
+
+    def test_push_metric_invalid_model_id_hf_hub_error(self, metadata_update):
+        self._test_push_metric_invalid_model_id(HfHubHTTPError("Repository Not Found", response=MagicMock()))
+
+    def _test_push_metric_invalid_model_id(self, error):
         with patch("evaluate.hub.model_info") as mock_model_info:
-            mock_model_info.side_effect = requests.HTTPError()
+            mock_model_info.side_effect = error
             with pytest.raises(ValueError):
                 push_to_hub(
                     model_id="username/bad-repo",
