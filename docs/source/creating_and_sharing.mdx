@@ -22,7 +22,7 @@ All evaluation modules, be it metrics, comparisons, or measurements live on the 
 evaluate-cli create "My Metric" --module_type "metric"
 ```
 
-This will create a new Space on the 🤗 Hub, clone it locally, and populate it with a template. Instructions on how to fill the template will be displayed in the terminal, but are also explained here in more detail.
+This will create a new Space on the 🤗 Hub, populate it with a template, and upload it. Instructions on how to fill the template will be displayed in the terminal, but are also explained here in more detail.
 
 For more information about Spaces, see the [Spaces documentation](https://huggingface.co/docs/hub/spaces).
 
@@ -102,12 +102,16 @@ If you want a custom widget you could add your gradio app here.
 
 ## Push to Hub
 
-Finally, when you are done with all the above changes it is time to push your evaluation module to the hub. To do so navigate to the folder of your module and git add/commit/push the changes to the hub:
+Finally, when you are done with all the above changes it is time to push your evaluation module to the hub. To do so upload the folder of your module to its Space:
 
-```
-cd PATH_TO_MODULE
-git add .
-git commit -m "Add my new, shiny module."
-git push
+```py
+from huggingface_hub import HfApi
+
+HfApi().upload_folder(
+    repo_id="NAMESPACE/MODULE_NAME",
+    repo_type="space",
+    folder_path="PATH_TO_MODULE",
+    commit_message="Add my new, shiny module.",
+)
 ```
 Tada 🎉! Your evaluation module is now on the 🤗 Hub and ready to be used by everybody!

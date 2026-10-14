@@ -1,10 +1,8 @@
 import argparse
-import os
-import subprocess
 from pathlib import Path
 
 from cookiecutter.main import cookiecutter
-from huggingface_hub import HfApi, Repository, create_repo
+from huggingface_hub import HfApi, create_repo
 
 from evaluate.utils.logging import get_logger
 
@@ -26,13 +24,16 @@ You can test your module's widget locally by running:
 python {output_dir}/{module_slug}/app.py
 ```
 
-When you are happy with your changes you can push your changes with the following commands to the Hugging Face Hub:
+When you are happy with your changes you can upload them to the Hugging Face Hub with the following code:
 
 ```
-cd {output_dir}/{module_slug}
-git add .
-git commit -m "Updating module"
-git push
+from huggingface_hub import HfApi
+HfApi().upload_folder(
+    repo_id="{namespace}/{module_slug}",
+    repo_type="space",
+    folder_path="{module_dir}",
+    commit_message="Updating module",
+)
 ```
 
 You should then see the update widget on the Hugging Face Hub: {repo_url}
@@ -94,19 +95,6 @@ def main():
             f"Could not create Space for module at hf.co/spaces/{namespace}/{module_slug}. Make sure this space does not exist already."
         )
         raise exception
-    subprocess.run(
-        f"git clone {repo_url}".split(),
-        stderr=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        check=True,
-        encoding="utf-8",
-        cwd=output_dir,
-        env=os.environ.copy(),
-    )
-
-    repo = Repository(
-        local_dir=output_dir / module_slug,
-    )
 
     cookiecutter(
         "https://github.com/huggingface/evaluate/",
@@ -117,9 +105,13 @@ def main():
         overwrite_if_exists=True,
     )
 
-    repo.git_add()
-    repo.git_commit("add module default template")
-    repo.git_push()
+    # `Repository` was removed in huggingface_hub 1.0, `upload_folder` is its replacement
+    HfApi().upload_folder(
+        repo_id=f"{namespace}/{module_slug}",
+        repo_type="space",
+        folder_path=output_dir / module_slug,
+        commit_message="add module default template",
+    )
 
     print(
         INSTRUCTIONS.format(
@@ -129,6 +121,7 @@ def main():
             namespace=namespace,
             repo_url=repo_url,
             output_dir=output_dir,
+            module_dir=(output_dir / module_slug).as_posix(),
         )
     )
 
