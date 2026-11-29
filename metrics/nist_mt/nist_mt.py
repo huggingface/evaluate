@@ -62,7 +62,7 @@ Computes NIST score of translated segments against one or more references.
 Args:
     predictions: predictions to score (list of str)
     references: potentially multiple references for each prediction (list of str or list of list of str)
-    n: highest n-gram order
+    n: highest n-gram order. Orders longer than every tokenized prediction are skipped.
     lowercase: whether to lowercase the data (only applicable if 'western_lang' is True)
     western_lang: whether the current language is a Western language, which will enable some specific tokenization
  rules with respect to, e.g., punctuation
@@ -129,4 +129,12 @@ class NistMt(evaluate.Metric):
             ]
             for ref_sentences in references
         ]
-        return {"nist_mt": corpus_nist(list_of_references=references, hypotheses=predictions, n=n)}
+        # NLTK divides by the corpus count of candidate n-grams for every order.
+        max_prediction_tokens = max(map(len, predictions))
+        if max_prediction_tokens == 0:
+            return {"nist_mt": 0.0}
+        return {
+            "nist_mt": corpus_nist(
+                list_of_references=references, hypotheses=predictions, n=min(n, max_prediction_tokens)
+            )
+        }
