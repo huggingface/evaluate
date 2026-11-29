@@ -197,6 +197,10 @@ def wer_and_cer(preds, labels, concatenate_texts, config_name):
             "You can install it via `pip install jiwer`."
         )
 
+    if concatenate_texts:
+        # Evaluate supplies NumPy arrays, but JiWER's batch transforms require lists.
+        preds, labels = list(preds), list(labels)
+
     if hasattr(jiwer, "compute_measures"):
         if concatenate_texts:
             wer = jiwer.compute_measures(labels, preds)["wer"]
@@ -275,12 +279,12 @@ class XtremeS(evaluate.Metric):
         elif self.config_name == "minds14":
             return f1_and_simple_accuracy(predictions, references)
         elif self.config_name == "covost2":
-            smooth_method = bleu_kwargs.pop("smooth_method", "exp")
-            smooth_value = bleu_kwargs.pop("smooth_value", None)
-            force = bleu_kwargs.pop("force", False)
-            lowercase = bleu_kwargs.pop("lowercase", False)
-            tokenize = bleu_kwargs.pop("tokenize", None)
-            use_effective_order = bleu_kwargs.pop("use_effective_order", False)
+            smooth_method = bleu_kwargs.get("smooth_method", "exp")
+            smooth_value = bleu_kwargs.get("smooth_value")
+            force = bleu_kwargs.get("force", False)
+            lowercase = bleu_kwargs.get("lowercase", False)
+            tokenize = bleu_kwargs.get("tokenize")
+            use_effective_order = bleu_kwargs.get("use_effective_order", False)
             return bleu(
                 preds=predictions,
                 labels=references,
@@ -292,7 +296,7 @@ class XtremeS(evaluate.Metric):
                 use_effective_order=use_effective_order,
             )
         elif self.config_name in ["fleurs-asr", "mls", "voxpopuli", "babel"]:
-            concatenate_texts = wer_kwargs.pop("concatenate_texts", False)
+            concatenate_texts = wer_kwargs.get("concatenate_texts", False)
             return wer_and_cer(predictions, references, concatenate_texts, self.config_name)
         else:
             raise KeyError(f"You should supply a configuration name selected in {_CONFIG_NAMES}")
