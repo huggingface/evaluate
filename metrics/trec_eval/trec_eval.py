@@ -84,7 +84,7 @@ class TRECEval(evaluate.Metric):
                         "q0": datasets.Sequence(datasets.Value("string")),
                         "docid": datasets.Sequence(datasets.Value("string")),
                         "rank": datasets.Sequence(datasets.Value("int64")),
-                        "score": datasets.Sequence(datasets.Value("float")),
+                        "score": datasets.Sequence(datasets.Value("float64")),
                         "system": datasets.Sequence(datasets.Value("string")),
                     },
                     "references": {
@@ -108,6 +108,9 @@ class TRECEval(evaluate.Metric):
 
         df_run = pd.DataFrame(predictions[0])
         df_qrel = pd.DataFrame(references[0])
+        # TrecEval.get_ndcg assumes the run is already ranked. Use the same
+        # score order and document ID tie-break as its other TREC metrics.
+        df_run = df_run.sort_values(["query", "score", "docid"], ascending=[True, False, False])
 
         trec_run = TrecRun()
         trec_run.filename = "placeholder.file"
