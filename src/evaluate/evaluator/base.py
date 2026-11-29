@@ -455,7 +455,8 @@ class Evaluator(ABC):
         if (
             isinstance(model_or_pipeline, str)
             or isinstance(model_or_pipeline, transformers.PreTrainedModel)
-            or isinstance(model_or_pipeline, transformers.TFPreTrainedModel)
+            # Transformers 5 removed the optional TensorFlow model base class.
+            or isinstance(model_or_pipeline, getattr(transformers, "TFPreTrainedModel", ()))
         ):
             pipe = pipeline(
                 self.task,
