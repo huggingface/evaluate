@@ -5,6 +5,11 @@ class DatasetColumn(list):
     """Helper class to avoid loading a dataset column into memory when accessing it."""
 
     def __init__(self, dataset: Dataset, key: str):
+        # Project before row access so Datasets doesn't decode unused media.
+        # Custom formats and transforms can depend on other columns.
+        columns = dataset.column_names
+        if dataset.format["type"] is None and key in columns and len(columns) > 1:
+            dataset = dataset.remove_columns([column for column in columns if column != key])
         self.dataset = dataset
         self.key = key
 
