@@ -18,7 +18,7 @@ description: >-
 
 ## Metric description
 
-An R-squared value of 1 indicates that the model perfectly explains the variance of the dependent variable. A value of 0 means that the model does not explain any of the variance. Values between 0 and 1 indicate the degree to which the model explains the variance of the dependent variable.
+For nonconstant references, a perfect prediction scores 1 and predicting the reference mean scores 0. A negative score means the predictions have greater squared error than the mean baseline.
 
 where the Sum of Squared Errors is the sum of the squared differences between the predicted values and the true values, and the Sum of Squared Total is the sum of the squared differences between the true values and the mean of the true values.
 
