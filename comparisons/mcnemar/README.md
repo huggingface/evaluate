@@ -53,7 +53,7 @@ The McNemar comparison outputs two things:
 
 `stat`: The McNemar statistic.
 
-`p`: The p value.
+`p`: The p value. When the models disagree on fewer than 25 examples, it comes from the exact binomial test on those examples, since the chi-square approximation is unreliable there. When they never disagree, `stat` is 0 and `p` is 1.
 
 ## Examples 
 
@@ -63,7 +63,7 @@ Example comparison:
 mcnemar = evaluate.load("mcnemar")
 results = mcnemar.compute(references=[1, 0, 1], predictions1=[1, 1, 1], predictions2=[1, 0, 1])
 print(results)
-{'stat': 1.0, 'p': 0.31731050786291115}
+{'stat': 1.0, 'p': 1.0}
 ```
 
 ## Limitations and bias
