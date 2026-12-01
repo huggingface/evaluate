@@ -363,6 +363,23 @@ class TestTextClassificationEvaluator(TestCase):
         self.assertAlmostEqual(results["accuracy"]["confidence_interval"][1], 1.0, 5)
         self.assertAlmostEqual(results["accuracy"]["standard_error"], 0.22498, 5)
 
+    def test_bootstrap_is_reproducible_without_random_state(self):
+        data = Dataset.from_dict({"label": [1, 0, 0], "text": ["great movie", "great movie", "horrible movie"]})
+
+        def run():
+            return self.evaluator.compute(
+                model_or_pipeline=self.pipe,
+                data=data,
+                metric="accuracy",
+                label_mapping=self.label_mapping,
+                strategy="bootstrap",
+                n_resamples=10,
+            )["accuracy"]
+
+        first, second = run(), run()
+        self.assertEqual(first["confidence_interval"], second["confidence_interval"])
+        self.assertEqual(first["standard_error"], second["standard_error"])
+
     def test_perf(self):
         results = self.evaluator.compute(
             model_or_pipeline=self.perf_pipe,
