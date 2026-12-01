@@ -13,14 +13,38 @@
 # limitations under the License.
 """ BLEU metric. """
 
+import collections
 import math
 
 import datasets
 
 import evaluate
 
-from .nmt_bleu import compute_bleu  # From: https://github.com/tensorflow/nmt/blob/master/nmt/scripts/bleu.py
 from .tokenizer_13a import Tokenizer13a
+
+
+def _ngram_counts(segment, max_order):
+    return collections.Counter(
+        tuple(segment[i : i + order]) for order in range(1, max_order + 1) for i in range(len(segment) - order + 1)
+    )
+
+
+def _ngram_precisions(reference_corpus, translation_corpus, max_order=4, smooth=False):
+    """Clipped n-gram precisions, as in https://github.com/tensorflow/nmt/blob/master/nmt/scripts/bleu.py"""
+    matches_by_order = [0] * max_order
+    possible_matches_by_order = [0] * max_order
+    for references, translation in zip(reference_corpus, translation_corpus):
+        merged_ref_ngram_counts = collections.Counter()
+        for reference in references:
+            merged_ref_ngram_counts |= _ngram_counts(reference, max_order)
+        overlap = _ngram_counts(translation, max_order) & merged_ref_ngram_counts
+        for ngram, count in overlap.items():
+            matches_by_order[len(ngram) - 1] += count
+        for order in range(1, max_order + 1):
+            possible_matches_by_order[order - 1] += max(len(translation) - order + 1, 0)
+    if smooth:
+        return [(m + 1.0) / (p + 1.0) for m, p in zip(matches_by_order, possible_matches_by_order)]
+    return [m / p if p > 0 else 0.0 for m, p in zip(matches_by_order, possible_matches_by_order)]
 
 
 _CITATION = """\
@@ -91,6 +115,14 @@ Examples:
     >>> results = bleu.compute(predictions=predictions, references=references)
     >>> print(results["reference_length"], round(results["brevity_penalty"], 4))
     10 0.6514
+
+    An empty alternate reference is allowed:
+
+    >>> predictions = ["a valid four word answer"]
+    >>> references = [["a valid four word answer", ""]]
+    >>> results = bleu.compute(predictions=predictions, references=references)
+    >>> print(results["bleu"], results["reference_length"])
+    1.0 5
 """
 
 
@@ -129,19 +161,18 @@ class Bleu(evaluate.Metric):
 
         references = [[tokenizer(r) for r in ref] for ref in references]
         predictions = [tokenizer(p) for p in predictions]
-        score = compute_bleu(
-            reference_corpus=references, translation_corpus=predictions, max_order=max_order, smooth=smooth
-        )
-        (_, precisions, _, _, translation_length, _) = score
-        # compute_bleu uses the *shortest* reference for the brevity penalty. Papineni et al. (2002),
-        # multi-bleu.perl, sacrebleu and NLTK use the reference whose length is closest to the
-        # prediction (ties go to the shorter one), so recompute the brevity penalty that way.
+        precisions = _ngram_precisions(references, predictions, max_order=max_order, smooth=smooth)
+        translation_length = sum(len(p) for p in predictions)
+        # The brevity penalty uses the reference whose length is closest to the prediction (ties go to
+        # the shorter one), as in Papineni et al. (2002), multi-bleu.perl, sacrebleu and NLTK. The TF
+        # nmt `compute_bleu` this metric used to call takes the *shortest* reference instead, and
+        # divides by its length before returning, so an empty alternate reference made it crash.
         reference_length = sum(
             min((abs(len(r) - len(p)), len(r)) for r in refs)[1] for refs, p in zip(references, predictions)
         )
         geo_mean = math.exp(sum(math.log(p) for p in precisions) / max_order) if min(precisions) > 0 else 0.0
-        ratio = translation_length / reference_length
-        bp = 1.0 if ratio > 1.0 else math.exp(1 - 1.0 / ratio)
+        ratio = translation_length / reference_length if reference_length > 0 else float("inf")
+        bp = 1.0 if ratio > 1.0 else (math.exp(1 - 1.0 / ratio) if ratio > 0 else 0.0)
         bleu = geo_mean * bp
         return {
             "bleu": bleu,
