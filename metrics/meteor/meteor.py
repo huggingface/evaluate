@@ -75,8 +75,9 @@ Args:
     alpha: Parameter for controlling relative weights of precision and recall. default: 0.9
     beta: Parameter for controlling shape of penalty as a function of fragmentation. default: 3
     gamma: Relative weight assigned to fragmentation penalty. default: 0.5
+    use_aggregator: Return the mean score if True (default), or one score per prediction if False.
 Returns:
-    'meteor': meteor score.
+    'meteor': the mean score or a list of scores in prediction order.
 Examples:
 
     >>> meteor = evaluate.load('meteor')
@@ -85,6 +86,9 @@ Examples:
     >>> results = meteor.compute(predictions=predictions, references=references)
     >>> print(round(results["meteor"], 4))
     0.6944
+
+    >>> meteor.compute(predictions=["red", "blue sky"], references=["red", "blue sky"], use_aggregator=False)
+    {'meteor': [0.5, 0.9375]}
 """
 
 
@@ -127,7 +131,7 @@ class Meteor(evaluate.Metric):
         if NLTK_VERSION >= version.Version("3.6.6"):
             nltk.download("omw-1.4")
 
-    def _compute(self, predictions, references, alpha=0.9, beta=3, gamma=0.5):
+    def _compute(self, predictions, references, alpha=0.9, beta=3, gamma=0.5, use_aggregator=True):
         multiple_refs = isinstance(references[0], list)
         if NLTK_VERSION >= version.Version("3.6.5"):
             # the version of METEOR in NLTK version 3.6.5 and earlier expect tokenized inputs
@@ -167,4 +171,4 @@ class Meteor(evaluate.Metric):
                     for ref, pred in zip(references, predictions)
                 ]
 
-        return {"meteor": np.mean(scores)}
+        return {"meteor": np.mean(scores) if use_aggregator else scores}

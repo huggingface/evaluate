@@ -54,6 +54,8 @@ It also has several optional parameters:
 
 `gamma`: The relative weight assigned to fragmentation penalty. The default is `0.5`. 
 
+`use_aggregator`: If `True` (the default), return the mean score. If `False`, return one score per prediction, in input order.
+
 Refer to the [METEOR paper](https://aclanthology.org/W05-0909.pdf) for more information about parameter values and ranges.
 
 ```python
@@ -68,6 +70,13 @@ Refer to the [METEOR paper](https://aclanthology.org/W05-0909.pdf) for more info
 The metric outputs a dictionary containing the METEOR score. Its values range from 0 to 1, e.g.:
 ```
 {'meteor': 0.9999142661179699}
+```
+
+To get the individual scores:
+
+```python
+>>> meteor.compute(predictions=["red", "blue sky"], references=["red", "blue sky"], use_aggregator=False)
+{'meteor': [0.5, 0.9375]}
 ```
 
 
