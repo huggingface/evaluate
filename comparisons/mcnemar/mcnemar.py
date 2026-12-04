@@ -33,18 +33,23 @@ Args:
     predictions1 (`list` of `int`): Predicted labels for model 1.
     predictions2 (`list` of `int`): Predicted labels for model 2.
     references (`list` of `int`): Ground truth labels.
+    exact (`bool`): If `True`, use the exact binomial test on the examples where the two models disagree,
+        which is recommended when they disagree on few examples. `stat` is then the smaller of the two
+        disagreement counts. Defaults to `False`, the chi-square test.
 
 Returns:
     stat (`float`): McNemar test score.
     p (`float`): The p value. Minimum possible value is 0. Maximum possible value is 1.0. A lower p value means a more significant difference.
-        With fewer than 25 examples on which the two models disagree, the chi-square approximation is unreliable,
-        so `p` comes from the exact binomial test on those examples. If the models never disagree, `stat` is 0 and `p` is 1.
+        If the models never disagree, `stat` is 0 and `p` is 1.
 
 Examples:
     >>> mcnemar = evaluate.load("mcnemar")
     >>> results = mcnemar.compute(references=[1, 0, 1], predictions1=[1, 1, 1], predictions2=[1, 0, 1])
     >>> print(results)
-    {'stat': 1.0, 'p': 1.0}
+    {'stat': 1.0, 'p': 0.31731050786291115}
+    >>> results = mcnemar.compute(references=[1, 0, 1], predictions1=[1, 1, 1], predictions2=[1, 0, 1], exact=True)
+    >>> print(results)
+    {'stat': 0.0, 'p': 1.0}
 """
 
 
@@ -84,7 +89,7 @@ class McNemar(evaluate.Comparison):
             ),
         )
 
-    def _compute(self, predictions1, predictions2, references):
+    def _compute(self, predictions1, predictions2, references, exact=False):
         # construct contingency table
         tbl = [[0, 0], [0, 0]]
         for gt, p1, p2 in zip(references, predictions1, predictions2):
@@ -102,10 +107,11 @@ class McNemar(evaluate.Comparison):
         if b + c == 0:
             # the models never disagree, so there is no evidence of a difference
             return {"stat": 0.0, "p": 1.0}
-        statistic = abs(b - c) ** 2 / (1.0 * (b + c))
-        if b + c < _EXACT_BELOW:
+        if exact:
+            statistic = float(min(b, c))
             pvalue = float(binomtest(b, b + c, 0.5).pvalue)
         else:
+            statistic = abs(b - c) ** 2 / (1.0 * (b + c))
             df = 1
             pvalue = float(chi2.sf(statistic, df))
         return {"stat": statistic, "p": pvalue}
