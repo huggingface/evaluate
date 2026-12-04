@@ -47,13 +47,15 @@ Its arguments are:
 
 `references`: a list of the ground truth reference labels.
 
+`exact`: if `True`, use the exact binomial test on the examples where the two models disagree, which is recommended when they disagree on few examples; `stat` is then the smaller of the two disagreement counts. Defaults to `False`, the chi-square test.
+
 ## Output values
 
 The McNemar comparison outputs two things:
 
 `stat`: The McNemar statistic.
 
-`p`: The p value.
+`p`: The p value. When the models never disagree, `stat` is 0 and `p` is 1.
 
 ## Examples 
 
