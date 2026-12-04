@@ -127,6 +127,21 @@ print(wer_score)
 1.0
 ```
 
+### Computing WER across batches
+
+For a test set processed in batches, pass each batch to `add_batch` and call `compute` once at the end. Corpus WER gives each reference word equal weight. Averaging the WER of each batch gives each batch equal weight, which can change the reported score.
+
+```python
+from evaluate import load
+
+wer = load("wer")
+wer.add_batch(predictions=["stop"], references=["start"])
+wer.add_batch(predictions=["turn the light on now"], references=["turn the light on now"])
+print(f"{wer.compute():.1%}")  # 16.7%
+```
+
+The first batch has one substitution in one reference word (100% WER). The second has five reference words and no errors (0% WER). Across both batches there is one substitution in six reference words. Averaging the two batch scores would give 50%.
+
 ## Limitations and bias
 
 WER is a valuable tool for comparing different systems as well as for evaluating improvements within one system. This kind of measurement, however, provides no details on the nature of translation errors and further work is therefore required to identify the main source(s) of error and to focus any research effort. 
