@@ -21,4 +21,7 @@ class TestViz(TestCase):
         model_names = ["model1", "model2"]
         invert_range = ["latency_in_seconds"]
         out_plt = radar_plot(data, model_names, invert_range)
+        self.addCleanup(plt.close, out_plt)
         self.assertIsInstance(out_plt, plt.Figure)
+        legend = next(axis.get_legend() for axis in out_plt.axes if axis.get_legend() is not None)
+        self.assertEqual([label.get_text() for label in legend.get_texts()], model_names)
