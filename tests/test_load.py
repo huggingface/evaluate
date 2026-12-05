@@ -47,6 +47,25 @@ def metric_loading_script_dir(tmp_path):
     return str(script_dir)
 
 
+@pytest.mark.parametrize("load_directory", [False, True])
+def test_local_module_respects_offline_download_config(tmp_path, monkeypatch, load_directory):
+    from evaluate.utils import file_utils
+
+    script_dir = tmp_path / "local_metric"
+    script_dir.mkdir()
+    script_path = script_dir / "local_metric.py"
+    script_path.write_text("from .helper import example  # From: https://example.invalid/helper.py\n")
+
+    def unexpected_http_request(*args, **kwargs):
+        pytest.fail("Offline local metric loading attempted an HTTP request")
+
+    monkeypatch.setattr(file_utils, "http_head", unexpected_http_request)
+    path = script_dir if load_directory else script_path
+    download_config = DownloadConfig(cache_dir=str(tmp_path / "cache"), local_files_only=True, token=False)
+    with pytest.raises(FileNotFoundError, match="local_files_only"):
+        evaluation_module_factory(str(path), download_config=download_config)
+
+
 class ModuleFactoryTest(TestCase):
     @pytest.fixture(autouse=True)
     def inject_fixtures(self, metric_loading_script_dir):
