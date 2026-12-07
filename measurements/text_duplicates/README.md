@@ -18,7 +18,7 @@ description: >-
 
 ## Measurement Description
 
-The `text_duplicates` measurement returns the fraction of duplicated strings in the input data.
+The `text_duplicates` measurement returns the fraction of duplicated strings in the input data. Leading and trailing whitespace is ignored when comparing strings.
 
 ## How to Use
 
@@ -35,7 +35,7 @@ This measurement requires a list of strings as input:
 
 ### Output Values
 - **duplicate_fraction**(`float`): the fraction of duplicates in the input string(s).
-- **duplicates_dict**(`list`): (optional) a list of tuples with the duplicate strings and the number of times they are repeated.
+- **duplicates_dict**(`dict`): (optional) a mapping from stripped duplicate strings to their counts.
 
 By default, this measurement outputs a dictionary containing the fraction of duplicates in the input string(s) (`duplicate_fraction`):
   )
@@ -43,7 +43,7 @@ By default, this measurement outputs a dictionary containing the fraction of dup
 {'duplicate_fraction': 0.33333333333333337}
 ```
 
-With the `list_duplicates=True` option, this measurement will also output a dictionary of tuples with duplicate strings and their counts.
+With the `list_duplicates=True` option, this measurement will also output a dictionary mapping stripped duplicate strings to their counts.
 
 ```python
 {'duplicate_fraction': 0.33333333333333337, 'duplicates_dict': {'hello sun': 2}}

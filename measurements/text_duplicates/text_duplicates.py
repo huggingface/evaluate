@@ -23,7 +23,7 @@ import evaluate
 logger = evaluate.logging.get_logger(__name__)
 
 _DESCRIPTION = """
-Returns the duplicate fraction of duplicate strings in the input.
+Returns the fraction of duplicate strings after stripping leading and trailing whitespace.
 """
 
 _KWARGS_DESCRIPTION = """
@@ -32,7 +32,7 @@ Args:
 
 Returns:
     `duplicate_fraction` (`float`) : the fraction of strings that are duplicated.
-    `duplicates_dict` (`dict`) (optional) : a dictionary containing tuples with the duplicate strings and the number of times they are repeated.
+    `duplicates_dict` (`dict`) (optional) : a mapping from stripped duplicate strings to their counts.
 
 Examples:
     >>> data = ["hello sun","hello moon", "hello sun"]
@@ -41,9 +41,9 @@ Examples:
     >>> print(results)
     {'duplicate_fraction': 0.33333333333333337}
 
-    >>> data = ["hello sun","hello moon", "hello sun"]
+    >>> data = ["hello sun", "hello moon", " hello sun "]
     >>> duplicates = evaluate.load("text_duplicates")
-    >>> results =  duplicates.compute(data=data, list_duplicates=True)
+    >>> results = duplicates.compute(data=data, list_duplicates=True)
     >>> print(results)
     {'duplicate_fraction': 0.33333333333333337, 'duplicates_dict': {'hello sun': 2}}
 """
@@ -82,7 +82,7 @@ class TextDuplicates(evaluate.Measurement):
         if list_duplicates == True:
             logger.warning("This functionality can be memory-intensive for large datasets!")
             n_dedup = len(set([get_hash(d) for d in data]))
-            c = Counter(data)
+            c = Counter(d.strip() for d in data)
             duplicates = {k: v for k, v in c.items() if v > 1}
             return {"duplicate_fraction": 1 - (n_dedup / len(data)), "duplicates_dict": duplicates}
         else:
