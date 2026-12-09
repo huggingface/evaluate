@@ -103,6 +103,12 @@ class Poseval(evaluate.Metric):
         references,
         zero_division: Union[str, int] = "warn",
     ):
+        for sentence, (pred, ref) in enumerate(zip(predictions, references), start=1):
+            if len(pred) != len(ref):
+                raise ValueError(
+                    f"Sentence {sentence} has mismatched label counts: {len(pred)} predicted and {len(ref)} reference."
+                )
+
         report = classification_report(
             y_true=[label for ref in references for label in ref],
             y_pred=[label for pred in predictions for label in pred],
