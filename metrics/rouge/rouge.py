@@ -14,6 +14,9 @@
 """ ROUGE metric from Google Research github repo. """
 
 # The dependencies in https://github.com/google-research/google-research/blob/master/rouge/requirements.txt
+import re
+import warnings
+
 import absl
 import datasets
 import nltk
@@ -64,6 +67,10 @@ Args:
         See details in https://github.com/huggingface/datasets/issues/617
     use_stemmer: Bool indicating whether Porter stemmer should be used to strip word suffixes.
     use_aggregator: Return aggregates if this is set to True
+    tokenizer: Optional callable that takes a string and returns a list of tokens. The default tokenizer keeps
+        only the characters `a-z` and `0-9`, so text in other scripts (Arabic, Hebrew, Hindi, Chinese, ...) is
+        reduced to nothing and scores 0, even when prediction and reference are identical. Pass a tokenizer for
+        such text (see the last example).
 Returns:
     rouge1: rouge_1 (f1),
     rouge2: rouge_2 (f1),
@@ -77,7 +84,29 @@ Examples:
     >>> results = rouge.compute(predictions=predictions, references=references)
     >>> print(results)
     {'rouge1': 1.0, 'rouge2': 1.0, 'rougeL': 1.0, 'rougeLsum': 1.0}
+
+    Text that is not written in `a-z` and `0-9` needs its own tokenizer:
+
+    >>> import unicodedata
+    >>> def tokenize(text):
+    ...     chars = (c if c.isalnum() or unicodedata.category(c).startswith("M") else " " for c in text.lower())
+    ...     return "".join(chars).split()
+    >>> predictions = ["ربحت الأوروغواي المباراة"]
+    >>> references = ["ربحت الأوروغواي المباراة"]
+    >>> results = rouge.compute(predictions=predictions, references=references, tokenizer=tokenize)
+    >>> print(results)
+    {'rouge1': 1.0, 'rouge2': 1.0, 'rougeL': 1.0, 'rougeLsum': 1.0}
 """
+
+_DEFAULT_TOKEN = re.compile(r"[a-z0-9]")
+
+
+def _has_dropped_letters(texts):
+    """Returns True if a text contains letters but nothing the default rouge tokenizer keeps."""
+    for text in texts:
+        if any(c.isalpha() for c in text) and not _DEFAULT_TOKEN.search(text.lower()):
+            return True
+    return False
 
 
 class Tokenizer:
@@ -128,6 +157,17 @@ class Rouge(evaluate.Metric):
 
         if tokenizer is not None:
             tokenizer = Tokenizer(tokenizer)
+        else:
+            flat_refs = [r for ref in references for r in (ref if isinstance(ref, list) else [ref])]
+            if _has_dropped_letters(predictions) or _has_dropped_letters(flat_refs):
+                warnings.warn(
+                    "Some texts contain letters but no characters in a-z or 0-9, which the default ROUGE "
+                    "tokenizer keeps, so they will score 0 even if prediction and reference are identical. "
+                    "For text in other scripts (for example Arabic, Hebrew, Hindi or Chinese) pass a "
+                    "`tokenizer` to `compute`.",
+                    UserWarning,
+                    stacklevel=3,
+                )
 
         scorer = rouge_scorer.RougeScorer(rouge_types=rouge_types, use_stemmer=use_stemmer, tokenizer=tokenizer)
         if use_aggregator:
