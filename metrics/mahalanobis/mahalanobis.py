@@ -89,7 +89,8 @@ class Mahalanobis(evaluate.Metric):
 
         # Get mahalanobis distance for each prediction
         X_minus_mu = X - np.mean(reference_distribution)
-        cov = np.cov(reference_distribution.T)
+        # With one feature np.cov returns a scalar, but inv and pinv need a matrix.
+        cov = np.atleast_2d(np.cov(reference_distribution.T))
         try:
             inv_covmat = np.linalg.inv(cov)
         except np.linalg.LinAlgError:

@@ -219,6 +219,19 @@ def patch_comet(module_name):
             yield
 
 
+def test_mahalanobis_single_feature():
+    metric = load(os.path.join("metrics", "mahalanobis"))
+    # Sample mean 3, sample variance 4. The metric returns squared distances.
+    result = metric.compute(X=[[1], [3], [7]], reference_distribution=[[1], [3], [5]])
+    np.testing.assert_allclose(result["mahalanobis"], [1.0, 0.0, 4.0])
+
+
+def test_mahalanobis_single_constant_feature():
+    metric = load(os.path.join("metrics", "mahalanobis"))
+    result = metric.compute(X=[[2]], reference_distribution=[[2], [2]])
+    np.testing.assert_allclose(result["mahalanobis"], [0.0])
+
+
 def test_seqeval_raises_when_incorrect_scheme():
     metric = load(os.path.join("metrics", "seqeval"))
     wrong_scheme = "ERROR"
