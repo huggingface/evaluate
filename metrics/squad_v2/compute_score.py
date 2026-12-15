@@ -244,32 +244,27 @@ def histogram_na_prob(na_probs, qid_list, image_dir, name):
     plt.clf()
 
 
-def find_best_thresh(preds, scores, na_probs, qid_to_has_ans):
-    num_no_ans = sum(1 for k in qid_to_has_ans if not qid_to_has_ans[k])
-    cur_score = num_no_ans
-    best_score = cur_score
+def find_best_thresh(scores, na_probs, qid_to_has_ans):
     best_thresh = 0.0
-    qid_list = sorted(na_probs, key=lambda k: na_probs[k])
-    for i, qid in enumerate(qid_list):
-        if qid not in scores:
-            continue
-        if qid_to_has_ans[qid]:
-            diff = scores[qid]
-        else:
-            if preds[qid]:
-                diff = -1
-            else:
-                diff = 0
-        cur_score += diff
+    cur_score = sum(apply_no_ans_threshold(scores, na_probs, qid_to_has_ans, best_thresh).values())
+    best_score = cur_score
+    score_deltas = collections.defaultdict(float)
+    for qid, score in scores.items():
+        probability = na_probs[qid]
+        if probability > best_thresh:
+            score_deltas[probability] += score - float(not qid_to_has_ans[qid])
+
+    for threshold, delta in sorted(score_deltas.items()):
+        cur_score += delta
         if cur_score > best_score:
             best_score = cur_score
-            best_thresh = na_probs[qid]
+            best_thresh = threshold
     return 100.0 * best_score / len(scores), best_thresh
 
 
-def find_all_best_thresh(main_eval, preds, exact_raw, f1_raw, na_probs, qid_to_has_ans):
-    best_exact, exact_thresh = find_best_thresh(preds, exact_raw, na_probs, qid_to_has_ans)
-    best_f1, f1_thresh = find_best_thresh(preds, f1_raw, na_probs, qid_to_has_ans)
+def find_all_best_thresh(main_eval, exact_raw, f1_raw, na_probs, qid_to_has_ans):
+    best_exact, exact_thresh = find_best_thresh(exact_raw, na_probs, qid_to_has_ans)
+    best_f1, f1_thresh = find_best_thresh(f1_raw, na_probs, qid_to_has_ans)
     main_eval["best_exact"] = best_exact
     main_eval["best_exact_thresh"] = exact_thresh
     main_eval["best_f1"] = best_f1
@@ -301,7 +296,7 @@ def main():
         no_ans_eval = make_eval_dict(exact_thresh, f1_thresh, qid_list=no_ans_qids)
         merge_eval(out_eval, no_ans_eval, "NoAns")
     if OPTS.na_prob_file:
-        find_all_best_thresh(out_eval, preds, exact_raw, f1_raw, na_probs, qid_to_has_ans)
+        find_all_best_thresh(out_eval, exact_raw, f1_raw, na_probs, qid_to_has_ans)
     if OPTS.na_prob_file and OPTS.out_image_dir:
         run_precision_recall_analysis(out_eval, exact_raw, f1_raw, na_probs, qid_to_has_ans, OPTS.out_image_dir)
         histogram_na_prob(na_probs, has_ans_qids, OPTS.out_image_dir, "hasAns")
