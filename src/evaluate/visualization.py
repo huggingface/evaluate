@@ -191,6 +191,13 @@ def radar_plot(data, model_names, invert_range=[], config=None, fig=None):
         min_max_per_variable["max"] - min_max_per_variable["min"]
     )
 
+    # Center tied scores on their axis, including a constant first axis used for scaling.
+    tied = min_max_per_variable["min"] == min_max_per_variable["max"]
+    values = min_max_per_variable.loc[tied, "min"]
+    padding = values.abs().replace(0, 1) * 0.1
+    min_max_per_variable.loc[tied, "min"] = values - padding
+    min_max_per_variable.loc[tied, "max"] = values + padding
+
     ranges = list(min_max_per_variable.itertuples(index=False, name=None))
     ranges = [
         (max_value, min_value) if var in invert_range else (min_value, max_value)
