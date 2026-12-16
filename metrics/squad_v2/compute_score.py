@@ -259,6 +259,12 @@ def find_best_thresh(scores, na_probs, qid_to_has_ans):
         if cur_score > best_score:
             best_score = cur_score
             best_thresh = threshold
+
+    all_abstained_score = sum(not qid_to_has_ans[qid] for qid in scores)
+    if all_abstained_score > best_score:
+        best_score = all_abstained_score
+        best_thresh = -1.0
+
     return 100.0 * best_score / len(scores), best_thresh
 
 
