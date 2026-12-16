@@ -117,3 +117,14 @@ def test_wildcard_exports_match_all():
 
     exported = set(namespace) - {"__builtins__"}
     assert exported == set(evaluate.__all__)
+
+
+def test_dir_exposes_public_names_without_eager_imports():
+    output = run_python(
+        "import evaluate, sys; "
+        "assert set(evaluate.__all__) <= set(dir(evaluate)); "
+        "assert not any(name in sys.modules for name in "
+        "('datasets', 'pandas', 'pyarrow', 'transformers', 'torch')); "
+        "print('OK')"
+    )
+    assert output == "OK"

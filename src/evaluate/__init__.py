@@ -19,6 +19,10 @@
 
 __version__ = "0.4.7.dev0"
 
+import sys
+from importlib import import_module
+from types import ModuleType
+
 from packaging import version
 
 
@@ -26,10 +30,6 @@ SCRIPTS_VERSION = "main" if version.parse(__version__).is_devrelease else __vers
 
 del version
 
-
-import sys
-from importlib import import_module
-from types import ModuleType
 
 _LAZY_IMPORTS = {
     "AudioClassificationEvaluator": "evaluator",
@@ -86,9 +86,7 @@ _LAZY_MODULES = {
     "utils": "utils",
 }
 
-__all__ = sorted(
-    set(_LAZY_IMPORTS) | set(_LAZY_MODULES) | {"evaluator", "SCRIPTS_VERSION"}
-)
+__all__ = sorted(set(_LAZY_IMPORTS) | set(_LAZY_MODULES) | {"evaluator", "SCRIPTS_VERSION"})
 
 
 def __getattr__(name):
@@ -105,7 +103,7 @@ def __getattr__(name):
 
 
 def __dir__():
-    return sorted(set(globals()) | set(_LAZY_IMPORTS))
+    return sorted(set(globals()) | set(__all__))
 
 
 class _EvaluateModule(ModuleType):
