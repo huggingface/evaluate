@@ -113,7 +113,14 @@ class Perplexity(evaluate.Measurement):
             device = "cuda" if torch.cuda.is_available() else "cpu"
 
         model = AutoModelForCausalLM.from_pretrained(model_id)
-        model = model.to(device)
+        if (
+            getattr(model, "is_loaded_in_8bit", False)
+            or getattr(model, "is_loaded_in_4bit", False)
+            or getattr(model, "hf_device_map", None) is not None
+        ):
+            device = model.device
+        else:
+            model = model.to(device)
 
         tokenizer = AutoTokenizer.from_pretrained(model_id)
 
