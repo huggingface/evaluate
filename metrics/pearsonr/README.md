@@ -39,8 +39,8 @@ This metric takes a list of predictions and a list of references as input
 
 
 ### Inputs
-- **predictions** (`list` of `int`): Predicted class labels, as returned by a model.
-- **references** (`list` of `int`): Ground truth labels.
+- **predictions** (`list` of `float`): Predicted values, as returned by a model.
+- **references** (`list` of `float`): Ground truth values.
 - **return_pvalue** (`boolean`): If `True`, returns the p-value, along with the correlation coefficient. If `False`, returns only the correlation coefficient. Defaults to `False`.
 
 

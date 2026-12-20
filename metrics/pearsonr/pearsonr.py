@@ -28,8 +28,8 @@ The p-value roughly indicates the probability of an uncorrelated system producin
 
 _KWARGS_DESCRIPTION = """
 Args:
-    predictions (`list` of `int`): Predicted class labels, as returned by a model.
-    references (`list` of `int`): Ground truth labels.
+    predictions (`list` of `float`): Predicted values, as returned by a model.
+    references (`list` of `float`): Ground truth values.
     return_pvalue (`boolean`): If `True`, returns the p-value, along with the correlation coefficient. If `False`, returns only the correlation coefficient. Defaults to `False`.
 
 Returns:
@@ -92,8 +92,8 @@ class Pearsonr(evaluate.Metric):
             inputs_description=_KWARGS_DESCRIPTION,
             features=datasets.Features(
                 {
-                    "predictions": datasets.Value("float"),
-                    "references": datasets.Value("float"),
+                    "predictions": datasets.Value("float64"),
+                    "references": datasets.Value("float64"),
                 }
             ),
             reference_urls=["https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.pearsonr.html"],
