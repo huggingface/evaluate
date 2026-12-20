@@ -52,3 +52,25 @@ def test_exact_test_has_no_jump_with_more_disagreements(mcnemar):
 
     assert run(8, 16) == {"stat": 8.0, "p": pytest.approx(0.15158963203430176)}
     assert run(8, 17) == {"stat": 8.0, "p": pytest.approx(0.10775214433670044)}
+
+
+@pytest.mark.parametrize(("exact", "stat"), [(False, 0.0), (True, 1.0)])
+def test_both_models_wrong_with_different_classes_is_not_a_disagreement(mcnemar, exact, stat):
+    # One example is right only for model 1 and one only for model 2. On the last two both
+    # models are wrong, each with a different class, so they count as jointly wrong.
+    references = [0, 1, 2, 2, 2]
+    predictions1 = [0, 0, 2, 0, 1]
+    predictions2 = [1, 1, 2, 1, 0]
+    results = mcnemar.compute(references=references, predictions1=predictions1, predictions2=predictions2, exact=exact)
+    assert results == {"stat": stat, "p": pytest.approx(1.0)}
+
+
+@pytest.mark.parametrize("exact", [False, True])
+def test_swapping_the_two_models_gives_the_same_result(mcnemar, exact):
+    references = [0, 1, 2, 2, 1, 0, 1, 2, 0, 1]
+    predictions1 = [0, 1, 2, 0, 1, 0, 0, 1, 2, 1]
+    predictions2 = [0, 0, 1, 2, 1, 1, 2, 0, 0, 1]
+    forward = mcnemar.compute(references=references, predictions1=predictions1, predictions2=predictions2, exact=exact)
+    swapped = mcnemar.compute(references=references, predictions1=predictions2, predictions2=predictions1, exact=exact)
+    assert swapped["stat"] == pytest.approx(forward["stat"])
+    assert swapped["p"] == pytest.approx(forward["p"])

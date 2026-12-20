@@ -33,14 +33,14 @@ Args:
     predictions1 (`list` of `int`): Predicted labels for model 1.
     predictions2 (`list` of `int`): Predicted labels for model 2.
     references (`list` of `int`): Ground truth labels.
-    exact (`bool`): If `True`, use the exact binomial test on the examples where the two models disagree,
-        which is recommended when they disagree on few examples. `stat` is then the smaller of the two
-        disagreement counts. Defaults to `False`, the chi-square test.
+    exact (`bool`): If `True`, use the exact binomial test on the examples where exactly one of the two
+        models is right, which is recommended when there are few such examples. `stat` is then the smaller
+        of the two counts. Defaults to `False`, the chi-square test.
 
 Returns:
     stat (`float`): McNemar test score.
     p (`float`): The p value. Minimum possible value is 0. Maximum possible value is 1.0. A lower p value means a more significant difference.
-        If the models never disagree, `stat` is 0 and `p` is 1.
+        If no example is right for one model and wrong for the other, `stat` is 0 and `p` is 1.
 
 Examples:
     >>> mcnemar = evaluate.load("mcnemar")
@@ -65,11 +65,6 @@ _CITATION = """
   publisher={Springer-Verlag}
 }
 """
-
-
-# Below this many discordant pairs the chi-square approximation is unreliable
-# and the exact binomial test is used.
-_EXACT_BELOW = 25
 
 
 @evaluate.utils.file_utils.add_start_docstrings(_DESCRIPTION, _KWARGS_DESCRIPTION)
@@ -105,7 +100,7 @@ class McNemar(evaluate.Comparison):
         # compute statistic
         b, c = tbl[0][1], tbl[1][0]
         if b + c == 0:
-            # the models never disagree, so there is no evidence of a difference
+            # no example is right for one model and wrong for the other, so there is no evidence of a difference
             return {"stat": 0.0, "p": 1.0}
         if exact:
             statistic = float(min(b, c))
