@@ -127,6 +127,8 @@ class MatthewsCorrelation(evaluate.Metric):
             predictions = np.array(predictions)
             if not (references.ndim == 2 and predictions.ndim == 2):
                 raise ValueError("For multi-label inputs, both references and predictions should be 2-dimensional")
+            if references.shape != predictions.shape:
+                raise ValueError("For multi-label inputs, references and predictions must have the same shape")
             matthews_corr = [
                 matthews_corrcoef(predictions[:, i], references[:, i], sample_weight=sample_weight)
                 for i in range(references.shape[1])
