@@ -87,8 +87,8 @@ EVALUTOR_COMPUTE_START_DOCSTRING = r"""
             integer will run the model on the associated CUDA device ID. If `None` is provided it will be inferred and
             CUDA:0 used if available, CPU otherwise.
         random_state (`int`, *optional*, defaults to `None`):
-            The `random_state` value passed to `bootstrap` if `"bootstrap"` strategy is chosen. Useful for
-            debugging.
+            The `random_state` value passed to `bootstrap` if `"bootstrap"` strategy is chosen. If `None`, a fixed
+            seed of 0 is used, so the same inputs give the same confidence interval on every run.
 """
 
 EVALUATOR_COMPUTE_RETURN_DOCSTRING = r"""
@@ -134,6 +134,9 @@ class Evaluator(ABC):
         A utility function enabling the confidence interval calculation for metrics computed
         by the evaluator based on `scipy`'s `bootstrap` method.
         """
+        if random_state is None:
+            # Seed by default, so the same predictions give the same interval on every run.
+            random_state = 0
 
         # bootstrap only works with functions that use args and no kwargs
         def build_args_metric(metric, key, **kwargs):

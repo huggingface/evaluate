@@ -363,6 +363,48 @@ class TestTextClassificationEvaluator(TestCase):
         self.assertAlmostEqual(results["accuracy"]["confidence_interval"][1], 1.0, 5)
         self.assertAlmostEqual(results["accuracy"]["standard_error"], 0.22498, 5)
 
+    def test_bootstrap_is_reproducible_without_random_state(self):
+        data = Dataset.from_dict({"label": [1, 0, 0], "text": ["great movie", "great movie", "horrible movie"]})
+
+        def run():
+            return self.evaluator.compute(
+                model_or_pipeline=self.pipe,
+                data=data,
+                metric="accuracy",
+                label_mapping=self.label_mapping,
+                strategy="bootstrap",
+                n_resamples=10,
+            )["accuracy"]
+
+        first, second = run(), run()
+        self.assertEqual(first["confidence_interval"], second["confidence_interval"])
+        self.assertEqual(first["standard_error"], second["standard_error"])
+
+    def test_bootstrap_honours_an_explicit_random_state_and_leaves_numpy_global_state_alone(self):
+        data = Dataset.from_dict({"label": [1, 0, 0, 1, 0, 1, 1, 0], "text": ["great movie", "horrible movie"] * 4})
+
+        def run(**kwargs):
+            return self.evaluator.compute(
+                model_or_pipeline=self.pipe,
+                data=data,
+                metric="accuracy",
+                label_mapping=self.label_mapping,
+                strategy="bootstrap",
+                n_resamples=41,
+                **kwargs,
+            )["accuracy"]
+
+        before = np.random.get_state()
+        default, seed_0, seed_17 = run(), run(random_state=0), run(random_state=17)
+        after = np.random.get_state()
+
+        self.assertEqual(default["confidence_interval"], seed_0["confidence_interval"])
+        self.assertEqual(default["standard_error"], seed_0["standard_error"])
+        self.assertNotEqual(seed_17["standard_error"], seed_0["standard_error"])
+        self.assertEqual(before[0], after[0])
+        self.assertTrue(np.array_equal(before[1], after[1]))
+        self.assertEqual(before[2:], after[2:])
+
     def test_perf(self):
         results = self.evaluator.compute(
             model_or_pipeline=self.perf_pipe,
