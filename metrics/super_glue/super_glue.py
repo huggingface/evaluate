@@ -41,7 +41,7 @@ Compute SuperGLUE evaluation metric associated to each SuperGLUE dataset.
 Args:
     predictions: list of predictions to score. Depending on the SuperGlUE subset:
         - for 'record': list of question-answer dictionaries with the following keys:
-            - 'idx': index of the question as specified by the dataset
+            - 'idx': the 'passage' and 'query' indices. Both must match the reference.
             - 'prediction_text': the predicted answer text
         - for 'multirc': list of question-answer dictionaries with the following keys:
             - 'idx': index of the question-answer pair as specified by the dataset
@@ -49,7 +49,7 @@ Args:
         - otherwise: list of predicted labels
     references: list of reference labels. Depending on the SuperGLUE subset:
         - for 'record': list of question-answers dictionaries with the following keys:
-            - 'idx': index of the question as specified by the dataset
+            - 'idx': the 'passage' and 'query' indices identifying the question
             - 'answers': list of possible answers
         - otherwise: list of reference labels
 Returns: depending on the SuperGLUE subset:
@@ -216,15 +216,19 @@ class SuperGlue(evaluate.Metric):
         elif self.config_name == "cb":
             return acc_and_f1(predictions, references, f1_avg="macro")
         elif self.config_name == "record":
+
+            def question_id(example):
+                return example["idx"]["passage"], example["idx"]["query"]
+
             dataset = [
                 {
                     "qas": [
-                        {"id": ref["idx"]["query"], "answers": [{"text": ans} for ans in ref["answers"]]}
+                        {"id": question_id(ref), "answers": [{"text": ans} for ans in ref["answers"]]}
                         for ref in references
                     ]
                 }
             ]
-            predictions = {pred["idx"]["query"]: pred["prediction_text"] for pred in predictions}
+            predictions = {question_id(pred): pred["prediction_text"] for pred in predictions}
             return evaluate_record(dataset, predictions)[0]
         elif self.config_name == "multirc":
             return evaluate_multirc(predictions, references)
