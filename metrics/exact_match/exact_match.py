@@ -111,11 +111,10 @@ class ExactMatch(evaluate.Metric):
 
         if regexes_to_ignore is not None:
             for s in regexes_to_ignore:
-                predictions = np.array([re.sub(s, "", x) for x in predictions])
-                references = np.array([re.sub(s, "", x) for x in references])
-        else:
-            predictions = np.asarray(predictions)
-            references = np.asarray(references)
+                predictions = [re.sub(s, "", x) for x in predictions]
+                references = [re.sub(s, "", x) for x in references]
+        predictions = np.asarray(predictions)
+        references = np.asarray(references)
 
         if ignore_case:
             predictions = np.char.lower(predictions)
