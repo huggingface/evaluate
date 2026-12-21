@@ -82,7 +82,7 @@ Examples:
         >>> print(results)
         {'precision': 0.2222222222222222}
         >>> results = precision_metric.compute(predictions=predictions, references=references, average=None)
-        >>> print([round(res, 2) for res in results['precision']])
+        >>> print(results['precision'].round(2).tolist())
         [0.67, 0.0, 0.0]
 """
 
@@ -142,4 +142,4 @@ class Precision(evaluate.Metric):
             sample_weight=sample_weight,
             zero_division=zero_division,
         )
-        return {"precision": score if getattr(score, "size", 1) > 1 else float(score)}
+        return {"precision": score.item() if getattr(score, "size", None) == 1 else score}

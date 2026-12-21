@@ -225,3 +225,11 @@ def test_seqeval_raises_when_incorrect_scheme():
     error_message = f"Scheme should be one of [IOB1, IOB2, IOE1, IOE2, IOBES, BILOU], got {wrong_scheme}"
     with pytest.raises(ValueError, match=re.escape(error_message)):
         metric.compute(predictions=[], references=[], scheme=wrong_scheme)
+
+
+@pytest.mark.parametrize("metric_name, expected", [("f1", 2 / 3), ("precision", 0.5), ("recall", 1.0)])
+def test_single_label_classification_score(metric_name, expected):
+    metric = load(os.path.join("metrics", metric_name))
+    result = metric.compute(predictions=[0, 1, 1], references=[0, 0, 1], average=None, labels=[1])
+    assert isinstance(result[metric_name], float)
+    assert result[metric_name] == pytest.approx(expected)
