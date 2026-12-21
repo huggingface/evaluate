@@ -34,7 +34,7 @@ More information about the different subsets of the SuperGLUE dataset can be fou
 
 Format of `predictions`:
 - for `record`: list of question-answer dictionaries with the following keys:
-    - `idx`: index of the question as specified by the dataset
+    - `idx`: the `passage` and `query` indices. Both must match the reference, even when predictions are reordered.
     - `prediction_text`: the predicted answer text
 - for `multirc`: list of question-answer dictionaries with the following keys:
     - `idx`: index of the question-answer pair as specified by the dataset
@@ -43,7 +43,7 @@ Format of `predictions`:
 
 Format of `references`:
 - for `record`: list of question-answers dictionaries with the following keys:
-    - `idx`: index of the question as specified by the dataset
+    - `idx`: the `passage` and `query` indices identifying the question
     - `answers`: list of possible answers
 - otherwise: list of reference labels
 

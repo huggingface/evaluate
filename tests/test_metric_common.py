@@ -225,3 +225,24 @@ def test_seqeval_raises_when_incorrect_scheme():
     error_message = f"Scheme should be one of [IOB1, IOB2, IOE1, IOE2, IOBES, BILOU], got {wrong_scheme}"
     with pytest.raises(ValueError, match=re.escape(error_message)):
         metric.compute(predictions=[], references=[], scheme=wrong_scheme)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_record_matches_both_passage_and_query(reverse):
+    metric = load(os.path.join("metrics", "super_glue"), "record")
+    references = [
+        {"idx": {"passage": 0, "query": 0}, "answers": ["Paris"]},
+        {"idx": {"passage": 1, "query": 0}, "answers": ["Rome", "Roma"]},
+        {"idx": {"passage": 1, "query": 1}, "answers": ["Milan"]},
+    ]
+    predictions = [{"idx": ref["idx"], "prediction_text": ref["answers"][-1]} for ref in references]
+    if reverse:
+        predictions.reverse()
+    assert metric.compute(predictions=predictions, references=references) == {"exact_match": 1.0, "f1": 1.0}
+
+
+def test_record_does_not_credit_an_answer_from_another_passage():
+    metric = load(os.path.join("metrics", "super_glue"), "record")
+    prediction = {"idx": {"passage": 1, "query": 0}, "prediction_text": "Paris"}
+    reference = {"idx": {"passage": 0, "query": 0}, "answers": ["Paris"]}
+    assert metric.compute(predictions=[prediction], references=[reference]) == {"exact_match": 0.0, "f1": 0.0}
