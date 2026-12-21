@@ -225,3 +225,14 @@ def test_seqeval_raises_when_incorrect_scheme():
     error_message = f"Scheme should be one of [IOB1, IOB2, IOE1, IOE2, IOBES, BILOU], got {wrong_scheme}"
     with pytest.raises(ValueError, match=re.escape(error_message)):
         metric.compute(predictions=[], references=[], scheme=wrong_scheme)
+
+
+@pytest.mark.parametrize("regexes_to_ignore", [[], (), iter([])])
+def test_exact_match_empty_regexes_to_ignore(regexes_to_ignore):
+    metric = load(os.path.join("metrics", "exact_match"))
+    result = metric.compute(
+        predictions=["a", "b"],
+        references=["a", "c"],
+        regexes_to_ignore=regexes_to_ignore,
+    )
+    assert result["exact_match"] == pytest.approx(0.5)
