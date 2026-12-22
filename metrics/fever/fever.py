@@ -117,6 +117,9 @@ class FEVER(evaluate.Metric):
             gold_label = ref["label"]
             gold_sets = []
             for s in ref["evidence_sets"]:
+                # An empty set is a subset of every prediction, even one with no evidence.
+                if not s and gold_label in ("SUPPORTED", "REFUTED"):
+                    continue
                 gold_sets.append([e.strip().lower() for e in s])
 
             if pred_label == gold_label:
