@@ -95,10 +95,16 @@ def precision_at_10(en_sentvecs, in_sentvecs):
     en_sentvecs = en_sentvecs - np.mean(en_sentvecs, axis=0)
     in_sentvecs = in_sentvecs - np.mean(in_sentvecs, axis=0)
 
-    sim = cdist(en_sentvecs, in_sentvecs, "cosine")
-    actual = np.array(range(n))
-    preds = sim.argsort(axis=1)[:, :10]
-    matches = np.any(preds == actual[:, None], axis=1)
+    # Query in blocks so neither distances nor sort indices need an n-by-n
+    # allocation. Every block still ranks against the full reference corpus.
+    matches = np.empty(n, dtype=bool)
+    block_size = 256
+    for start in range(0, n, block_size):
+        end = min(start + block_size, n)
+        distances = cdist(en_sentvecs[start:end], in_sentvecs, "cosine")
+        nearest = distances.argsort(axis=1)[:, :10]
+        matches[start:end] = np.any(nearest == np.arange(start, end)[:, None], axis=1)
+        del distances, nearest
     return float(matches.mean())
 
 
