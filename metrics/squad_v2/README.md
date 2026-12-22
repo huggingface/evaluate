@@ -43,8 +43,14 @@ The metric takes two files or two lists - one representing model predictions and
 
 *References*: List of question-answers dictionaries with the following key-value pairs:
 * `'id'`: id of the question-answer pair (see above),
-* `'answers'`: a list of Dict {'text': text of the answer as a string}
-*  `'no_answer_threshold'`: the probability threshold to decide that a question has no answer.
+* `'answers'`: a dictionary containing:
+  * `'text'`: a list of acceptable answer strings
+  * `'answer_start'`: a list of corresponding answer start positions
+
+For unanswerable questions, both lists should be empty.
+
+*Optional parameter*:
+* `'no_answer_threshold'`: the probability threshold passed to `compute()` (default: 1.0). A question is treated as unanswerable when its predicted `no_answer_probability` is strictly greater than this threshold.
 
 ```python
 from evaluate import load
@@ -53,27 +59,33 @@ results = squad_metric.compute(predictions=predictions, references=references)
 ```
 ## Output values
 
-This metric outputs a dictionary with 13 values: 
-* `'exact'`: Exact match (the normalized answer exactly match the gold answer) (see the `exact_match` metric (forthcoming))
-* `'f1'`: The average F1-score of predicted tokens versus the gold answer (see the [F1 score](https://huggingface.co/metrics/f1) metric)
-* `'total'`: Number of scores considered
-* `'HasAns_exact'`: Exact match (the normalized answer exactly match the gold answer)
-* `'HasAns_f1'`:  The F-score of predicted tokens versus the gold answer
-* `'HasAns_total'`: How many of the questions have answers
-* `'NoAns_exact'`: Exact match (the normalized answer exactly match the gold answer)
-* `'NoAns_f1'`: The F-score of predicted tokens versus the gold answer
-* `'NoAns_total'`: How many of the questions have no answers
-* `'best_exact'` : Best exact match (with varying threshold)
-* `'best_exact_thresh'`: No-answer probability threshold associated to the best exact match
-* `'best_f1'`: Best F1 score (with varying threshold)
-* `'best_f1_thresh'`: No-answer probability threshold associated to the best F1
+This metric returns a dictionary containing seven common values:
 
+* `'exact'`: Average exact match score across all questions, based on normalized answers.
+* `'f1'`: Average token-level F1 score across all questions.
+* `'total'`: Number of questions evaluated.
+* `'best_exact'`: Best exact match score obtained by varying the no-answer threshold.
+* `'best_exact_thresh'`: No-answer probability threshold associated with the best exact match score.
+* `'best_f1'`: Best F1 score obtained by varying the no-answer threshold.
+* `'best_f1_thresh'`: No-answer probability threshold associated with the best F1 score.
 
-The range of `exact_match` is 0-100, where 0.0 means no answers were matched and 100.0 means all answers were matched. 
+When the references contain at least one answerable question, the following additional values are returned:
 
-The range of `f1` is 0-1 -- its lowest possible value is 0, if either the precision or the recall is 0, and its highest possible value is 1.0, which means perfect precision and recall.
+* `'HasAns_exact'`: Average exact match score for answerable questions.
+* `'HasAns_f1'`: Average token-level F1 score for answerable questions.
+* `'HasAns_total'`: Number of answerable questions.
 
-The range of `total` depends on the length of predictions/references: its minimal value is 0, and maximal value is the total number of questions in the predictions and references.
+When the references contain at least one unanswerable question, the following additional values are returned:
+
+* `'NoAns_exact'`: Average exact match score for unanswerable questions.
+* `'NoAns_f1'`: Average F1 score for unanswerable questions.
+* `'NoAns_total'`: Number of unanswerable questions.
+
+The `HasAns_*` and `NoAns_*` values are omitted when their respective subsets are empty. Therefore, an evaluation containing only answerable or only unanswerable questions returns 10 values, while an evaluation containing both returns 13 values.
+
+For unanswerable questions, the reference answer is empty. Consequently, `NoAns_exact` and `NoAns_f1` are equivalent: both assign full credit when the normalized prediction is empty and zero otherwise, unless the no-answer probability exceeds the configured threshold, in which case both assign full credit.
+
+All returned exact match and F1 scores range from 0 to 100. The no-answer probability thresholds range from 0 to 1. The total values represent the number of questions in the corresponding evaluation set or subset.
 
 ### Values from popular papers
 The [SQuAD v2 paper](https://arxiv.org/pdf/1806.03822.pdf) reported an F1 score of 66.3% and an Exact Match score of 63.4%. 
@@ -87,7 +99,7 @@ Maximal values for both exact match and F1 (perfect match):
 
 ```python
 from evaluate import load
-squad_v2_ metric = load("squad_v2")
+squad_v2_metric = load("squad_v2")
 predictions = [{'prediction_text': '1976', 'id': '56e10a3be3433e1400422b22', 'no_answer_probability': 0.}]
 references = [{'answers': {'answer_start': [97], 'text': ['1976']}, 'id': '56e10a3be3433e1400422b22'}]
 results = squad_v2_metric.compute(predictions=predictions, references=references)
@@ -99,7 +111,7 @@ Minimal values for both exact match and F1 (no match):
 
 ```python
 from evaluate import load
-squad_metric = load("squad_v2")
+squad_v2_metric = load("squad_v2")
 predictions = [{'prediction_text': '1999', 'id': '56e10a3be3433e1400422b22', 'no_answer_probability': 0.}]
 references = [{'answers': {'answer_start': [97], 'text': ['1976']}, 'id': '56e10a3be3433e1400422b22'}]
 results = squad_v2_metric.compute(predictions=predictions, references=references)
@@ -111,12 +123,35 @@ Partial match (2 out of 3 answers correct) :
 
 ```python
 from evaluate import load
-squad_metric = load("squad_v2")
+squad_v2_metric = load("squad_v2")
 predictions = [{'prediction_text': '1976', 'id': '56e10a3be3433e1400422b22', 'no_answer_probability': 0.}, {'prediction_text': 'Beyonce', 'id': '56d2051ce7d4791d0090260b', 'no_answer_probability': 0.},  {'prediction_text': 'climate change', 'id': '5733b5344776f419006610e1', 'no_answer_probability': 0.}]
 references = [{'answers': {'answer_start': [97], 'text': ['1976']}, 'id': '56e10a3be3433e1400422b22'}, {'answers': {'answer_start': [233], 'text': ['Beyoncé and Bruno Mars']}, 'id': '56d2051ce7d4791d0090260b'}, {'answers': {'answer_start': [891], 'text': ['climate change']}, 'id': '5733b5344776f419006610e1'}]
 results = squad_v2_metric.compute(predictions=predictions, references=references)
 results
 {'exact': 66.66666666666667, 'f1': 66.66666666666667, 'total': 3, 'HasAns_exact': 66.66666666666667, 'HasAns_f1': 66.66666666666667, 'HasAns_total': 3, 'best_exact': 66.66666666666667, 'best_exact_thresh': 0.0, 'best_f1': 66.66666666666667, 'best_f1_thresh': 0.0}
+```
+
+Evaluation containing both answerable and unanswerable questions:
+
+```python
+from evaluate import load
+
+squad_v2_metric = load("squad_v2")
+predictions = [
+    {"id": "answerable", "prediction_text": "Paris", "no_answer_probability": 0.0},
+    {"id": "unanswerable", "prediction_text": "", "no_answer_probability": 1.0},
+]
+references = [
+    {"id": "answerable", "answers": {"text": ["Paris"], "answer_start": [0]}},
+    {"id": "unanswerable", "answers": {"text": [], "answer_start": []}},
+]
+results = squad_v2_metric.compute(
+    predictions=predictions,
+    references=references,
+    no_answer_threshold=0.5,
+)
+results
+{'exact': 100.0, 'f1': 100.0, 'total': 2, 'HasAns_exact': 100.0, 'HasAns_f1': 100.0, 'HasAns_total': 1, 'NoAns_exact': 100.0, 'NoAns_f1': 100.0, 'NoAns_total': 1, 'best_exact': 100.0, 'best_exact_thresh': 0.0, 'best_f1': 100.0, 'best_f1_thresh': 0.0}
 ```
 
 ## Limitations and bias
