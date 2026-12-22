@@ -66,16 +66,23 @@ Returns:
     'exact': Exact match (the normalized answer exactly match the gold answer)
     'f1': The F-score of predicted tokens versus the gold answer
     'total': Number of score considered
-    'HasAns_exact': Exact match (the normalized answer exactly match the gold answer)
-    'HasAns_f1': The F-score of predicted tokens versus the gold answer
-    'HasAns_total': Number of score considered
-    'NoAns_exact': Exact match (the normalized answer exactly match the gold answer)
-    'NoAns_f1': The F-score of predicted tokens versus the gold answer
-    'NoAns_total': Number of score considered
+    'HasAns_exact': Exact match for answerable questions.
+    'HasAns_f1': Token-level F1 score for answerable questions.
+    'HasAns_total': Number of answerable questions.
+    'NoAns_exact': Exact match for unanswerable questions.
+    'NoAns_f1': F1 score for unanswerable questions.
+    'NoAns_total': Number of unanswerable questions.
     'best_exact': Best exact match (with varying threshold)
     'best_exact_thresh': No-answer probability threshold associated to the best exact match
     'best_f1': Best F1 (with varying threshold)
     'best_f1_thresh': No-answer probability threshold associated to the best F1
+    HasAns_* and NoAns_* metrics are returned only when their
+    respective question subsets are non-empty.
+    Exact match and F1 scores range from 0 to 100.
+    For unanswerable questions, NoAns_exact and NoAns_f1 are equivalent:
+    both give full credit for an empty normalized prediction or when the
+    no-answer probability exceeds the configured threshold, and zero otherwise.
+
 Examples:
 
     >>> predictions = [{'prediction_text': '1976', 'id': '56e10a3be3433e1400422b22', 'no_answer_probability': 0.}]
@@ -84,6 +91,63 @@ Examples:
     >>> results = squad_v2_metric.compute(predictions=predictions, references=references)
     >>> print(results)
     {'exact': 100.0, 'f1': 100.0, 'total': 1, 'HasAns_exact': 100.0, 'HasAns_f1': 100.0, 'HasAns_total': 1, 'best_exact': 100.0, 'best_exact_thresh': 0.0, 'best_f1': 100.0, 'best_f1_thresh': 0.0}
+
+    Evaluation with only unanswerable questions:
+
+    >>> no_answer_predictions = [
+    ...     {"id": "unanswerable", "prediction_text": "", "no_answer_probability": 1.0}
+    ... ]
+    >>> no_answer_references = [
+    ...     {"id": "unanswerable", "answers": {"text": [], "answer_start": []}}
+    ... ]
+    >>> results = squad_v2_metric.compute(
+    ...     predictions=no_answer_predictions,
+    ...     references=no_answer_references,
+    ... )
+    >>> len(results)
+    10
+    >>> "HasAns_exact" in results
+    False
+    >>> results["NoAns_exact"], results["NoAns_f1"], results["NoAns_total"]
+    (100.0, 100.0, 1)
+
+    Evaluation with both answerable and unanswerable questions:
+
+    >>> mixed_predictions = predictions + no_answer_predictions
+    >>> mixed_references = references + no_answer_references
+    >>> results = squad_v2_metric.compute(
+    ...     predictions=mixed_predictions,
+    ...     references=mixed_references,
+    ... )
+    >>> len(results)
+    13
+    >>> results["HasAns_exact"], results["NoAns_exact"]
+    (100.0, 100.0)
+    >>> results["HasAns_total"], results["NoAns_total"]
+    (1, 1)
+
+    An incorrect answer with no-answer probability equal to the threshold:
+
+    >>> incorrect_predictions = [
+    ...     {"id": "unanswerable", "prediction_text": "Paris", "no_answer_probability": 0.5}
+    ... ]
+    >>> results = squad_v2_metric.compute(
+    ...     predictions=incorrect_predictions,
+    ...     references=no_answer_references,
+    ...     no_answer_threshold=0.5,
+    ... )
+    >>> results["NoAns_exact"], results["NoAns_f1"]
+    (0.0, 0.0)
+
+    When the probability exceeds the threshold, the prediction is treated as unanswerable:
+
+    >>> results = squad_v2_metric.compute(
+    ...     predictions=incorrect_predictions,
+    ...     references=no_answer_references,
+    ...     no_answer_threshold=0.25,
+    ... )
+    >>> results["NoAns_exact"], results["NoAns_f1"]
+    (100.0, 100.0)
 """
 
 
