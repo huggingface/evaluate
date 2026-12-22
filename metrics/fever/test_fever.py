@@ -23,6 +23,17 @@ fever = FEVER()
 
 
 class TestFEVER(unittest.TestCase):
+    def test_empty_alternative_cannot_replace_required_evidence(self):
+        for label in ("SUPPORTED", "REFUTED"):
+            for evidence, expected in (([], 0.0), (["E1"], 0.0), (["E1", "E2"], 1.0)):
+                with self.subTest(label=label, evidence=evidence):
+                    pred = {"label": label, "evidence": evidence}
+                    ref = {"label": label, "evidence_sets": [[], ["E1", "E2"]]}
+                    result = fever.compute(predictions=[pred], references=[ref])
+                    self.assertEqual(result["fever_score"], expected)
+                    self.assertEqual(result["label_accuracy"], 1.0)
+                    self.assertEqual(result["evidence_recall"], len(evidence) / 2)
+
     def test_perfect_prediction(self):
         preds = [{"label": "SUPPORTED", "evidence": ["E1", "E2"]}]
         refs = [{"label": "SUPPORTED", "evidence_sets": [["E1", "E2"]]}]
@@ -101,6 +112,7 @@ class TestFEVER(unittest.TestCase):
         preds = [{"label": "SUPPORTED", "evidence": ["E1", "E2"]}]
         refs = [{"label": "SUPPORTED", "evidence_sets": [[]]}]
         result = fever.compute(predictions=preds, references=refs)
+        self.assertEqual(result["fever_score"], 0.0)
         self.assertEqual(result["evidence_recall"], 0.0)
 
     def test_multiple_examples_micro_averaging(self):
