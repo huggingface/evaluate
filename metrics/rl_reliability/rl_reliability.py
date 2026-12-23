@@ -137,10 +137,14 @@ class RLReliability(evaluate.Metric):
                 metrics_online.IqrAcrossRuns(
                     lowpass_thresh=freq_thresh, eval_points=eval_points, window_size=window_size, baseline=baseline
                 ),
-                metrics_online.LowerCVaROnDiffs(baseline=baseline),
-                metrics_online.LowerCVaROnDrawdown(baseline=baseline),
+                metrics_online.LowerCVaROnDiffs(alpha=alpha, baseline=baseline),
+                metrics_online.LowerCVaROnDrawdown(alpha=alpha, baseline=baseline),
                 metrics_online.LowerCVaROnAcross(
-                    lowpass_thresh=freq_thresh, eval_points=eval_points, window_size=window_size, baseline=baseline
+                    alpha=alpha,
+                    lowpass_thresh=freq_thresh,
+                    eval_points=eval_points,
+                    window_size=window_size,
+                    baseline=baseline,
                 ),
                 metrics_online.LowerCVaROnRaw(alpha=alpha, baseline=baseline),
                 metrics_online.MadAcrossRuns(
