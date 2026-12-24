@@ -73,8 +73,8 @@ class r_squared(evaluate.Metric):
             inputs_description=_KWARGS_DESCRIPTION,
             features=datasets.Features(
                 {
-                    "predictions": datasets.Value("float", id="sequence"),
-                    "references": datasets.Value("float", id="sequence"),
+                    "predictions": datasets.Value("float64", id="sequence"),
+                    "references": datasets.Value("float64", id="sequence"),
                 }
             ),
             codebase_urls=["https://github.com/scikit-learn/scikit-learn/"],
