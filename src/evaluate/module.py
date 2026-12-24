@@ -247,6 +247,8 @@ class EvaluationModule(EvaluationModuleInfoMixin):
         self.file_paths = None
         self.filelocks = None
 
+        self._cache_file_suffix = ""
+
         # This fingerprints the evaluation module according to the hashed contents of the module code
         self._hash = hash
 
@@ -274,9 +276,19 @@ class EvaluationModule(EvaluationModuleInfoMixin):
         os.makedirs(builder_data_dir, exist_ok=True)
         return builder_data_dir
 
+    def _get_cache_file_path(self, process_id: int) -> str:
+        return os.path.join(
+            self.data_dir, f"{self.experiment_id}-{self.num_process}-{process_id}{self._cache_file_suffix}.arrow"
+        )
+
+    def _get_rendez_vous_lock_path(self) -> str:
+        return os.path.join(
+            self.data_dir, f"{self.experiment_id}-{self.num_process}{self._cache_file_suffix}-rdv.lock"
+        )
+
     def _create_cache_file(self, timeout=1) -> Tuple[str, FileLock]:
         """Create a new cache file. If the default cache file is used, we generated a new hash."""
-        file_path = os.path.join(self.data_dir, f"{self.experiment_id}-{self.num_process}-{self.process_id}.arrow")
+        file_path = self._get_cache_file_path(self.process_id)
         filelock = None
         for i in range(self.max_concurrent_cache_files):
             filelock = FileLock(file_path + ".lock")
@@ -319,10 +331,7 @@ class EvaluationModule(EvaluationModuleInfoMixin):
                 )
             file_paths = [self.cache_file_name]
         else:
-            file_paths = [
-                os.path.join(self.data_dir, f"{self.experiment_id}-{self.num_process}-{process_id}.arrow")
-                for process_id in range(self.num_process)
-            ]
+            file_paths = [self._get_cache_file_path(process_id) for process_id in range(self.num_process)]
 
         # Let's acquire a lock on each process files to be sure they are finished writing
         filelocks = []
@@ -344,8 +353,7 @@ class EvaluationModule(EvaluationModuleInfoMixin):
 
     def _check_all_processes_locks(self):
         expected_lock_file_names = [
-            os.path.join(self.data_dir, f"{self.experiment_id}-{self.num_process}-{process_id}.arrow.lock")
-            for process_id in range(self.num_process)
+            self._get_cache_file_path(process_id) + ".lock" for process_id in range(self.num_process)
         ]
         for expected_lock_file_name in expected_lock_file_names:
             nofilelock = FileFreeLock(expected_lock_file_name)
@@ -359,7 +367,7 @@ class EvaluationModule(EvaluationModuleInfoMixin):
                 nofilelock.release()
 
     def _check_rendez_vous(self):
-        expected_lock_file_name = os.path.join(self.data_dir, f"{self.experiment_id}-{self.num_process}-0.arrow.lock")
+        expected_lock_file_name = self._get_cache_file_path(0) + ".lock"
         nofilelock = FileFreeLock(expected_lock_file_name)
         try:
             nofilelock.acquire(timeout=self.timeout)
@@ -369,7 +377,7 @@ class EvaluationModule(EvaluationModuleInfoMixin):
             ) from None
         else:
             nofilelock.release()
-        lock_file_name = os.path.join(self.data_dir, f"{self.experiment_id}-{self.num_process}-rdv.lock")
+        lock_file_name = self._get_rendez_vous_lock_path()
         rendez_vous_lock = FileLock(lock_file_name)
         try:
             rendez_vous_lock.acquire(timeout=self.timeout)
@@ -458,6 +466,12 @@ class EvaluationModule(EvaluationModuleInfoMixin):
         self.cache_file_name = None
         self.filelock = None
         self.selected_feature_format = None
+
+        if self.num_process > 1:
+            # Workers can start another round before rank 0 has consumed their files. Alternate both
+            # the data and rendez-vous paths. Two sets suffice because workers must rendezvous with
+            # rank 0 before they can finish the next round and reuse the previous paths.
+            self._cache_file_suffix = "" if self._cache_file_suffix else ".next"
 
         if self.process_id == 0:
             self.data.set_format(type=self.info.format)
@@ -625,7 +639,7 @@ class EvaluationModule(EvaluationModuleInfoMixin):
     def _init_writer(self, timeout=1):
         if self.num_process > 1:
             if self.process_id == 0:
-                file_path = os.path.join(self.data_dir, f"{self.experiment_id}-{self.num_process}-rdv.lock")
+                file_path = self._get_rendez_vous_lock_path()
                 self.rendez_vous_lock = FileLock(file_path)
                 try:
                     self.rendez_vous_lock.acquire(timeout=timeout)
