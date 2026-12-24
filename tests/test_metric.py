@@ -152,6 +152,23 @@ def metric_add_and_compute(arg):
         properly_del_metric(metric)
 
 
+def metric_compute_several_rounds(arg):
+    """Reuse one metric instance across rounds in each worker process."""
+    metric = None
+    try:
+        num_process, process_id, rounds, exp_id, cache_dir, wait = arg
+        metric = DummyMetric(
+            num_process=num_process, process_id=process_id, experiment_id=exp_id, cache_dir=cache_dir, timeout=5
+        )
+        results = []
+        for preds, refs in rounds:
+            time.sleep(wait)
+            results.append(metric.compute(predictions=preds, references=refs))
+        return results
+    finally:
+        properly_del_metric(metric)
+
+
 class TestMetric(TestCase):
     def test_dummy_metric(self):
         preds, refs = DummyMetric.predictions_and_references()
@@ -414,6 +431,20 @@ class TestMetric(TestCase):
                     process_id=0,
                     cache_dir=tmp_dir,
                 )
+
+    def test_distributed_metrics_several_rounds(self):
+        with tempfile.TemporaryDirectory() as tmp_dir, Pool(processes=2) as pool:
+            (preds_0, refs_0), (preds_1, refs_1) = DummyMetric.distributed_predictions_and_references()
+            rounds_0 = [(preds_0, refs_0), (refs_0, refs_0)] * 2
+            rounds_1 = [(preds_1, refs_1), (refs_1, refs_1)] * 2
+            # Let the non-main worker start its next compute while rank 0 is still gathering results.
+            results = pool.map(
+                metric_compute_several_rounds,
+                [(2, 0, rounds_0, "repeated", tmp_dir, 0.2), (2, 1, rounds_1, "repeated", tmp_dir, 0)],
+            )
+            expected = [DummyMetric.distributed_expected_results(), {"accuracy": 1.0, "set_equality": True}]
+            self.assertEqual(results[0], expected * 2)
+            self.assertEqual(results[1], [None] * 4)
 
     def test_dummy_metric_pickle(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
