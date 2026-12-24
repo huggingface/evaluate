@@ -48,8 +48,13 @@ def save(path_or_file, **data):
                 output = candidate.open("x")
             except FileExistsError:
                 continue
-            with output:
-                json.dump(data, output)
+            try:
+                with output:
+                    json.dump(data, output)
+            except Exception:
+                # Only remove the file we exclusively created for this save.
+                candidate.unlink()
+                raise
             return candidate
 
     with FileLock(str(file_path) + ".lock"):

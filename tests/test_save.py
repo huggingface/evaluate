@@ -57,3 +57,10 @@ class TestSave(TestCase):
         evaluate.save(path, score=1)
         self.assertEqual(evaluate.save(path, score=2), path)
         self.assertEqual(json.loads(path.read_text())["score"], 2)
+
+    def test_failed_generated_save_leaves_no_partial_result(self):
+        previous = evaluate.save(self.save_path, score=1)
+        with self.assertRaises(TypeError):
+            evaluate.save(self.save_path, score=object())
+        self.assertEqual(list(self.save_path.iterdir()), [previous])
+        self.assertEqual(json.loads(previous.read_text())["score"], 1)
