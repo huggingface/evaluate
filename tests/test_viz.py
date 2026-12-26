@@ -22,3 +22,10 @@ class TestViz(TestCase):
         invert_range = ["latency_in_seconds"]
         out_plt = radar_plot(data, model_names, invert_range)
         self.assertIsInstance(out_plt, plt.Figure)
+
+    def test_legend_labels_are_model_names(self):
+        data = [{"accuracy": 0.9, "precision": 0.8}, {"accuracy": 0.7, "precision": 0.6}]
+        model_names = ["model1", "model2"]
+        fig = radar_plot(data, model_names)
+        labels = [text.get_text() for ax in fig.axes if ax.get_legend() for text in ax.get_legend().get_texts()]
+        self.assertEqual(labels, model_names)
