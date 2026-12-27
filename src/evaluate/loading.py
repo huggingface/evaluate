@@ -15,13 +15,16 @@
 # Lint as: python3
 """Access datasets."""
 import filecmp
+import hashlib
 import importlib
 import inspect
+import io
 import json
 import os
 import re
 import shutil
 import time
+import tokenize
 from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional, Tuple, Type, Union
@@ -105,7 +108,17 @@ def files_to_hash(file_paths: List[str]) -> str:
     for file_path in to_use_files:
         with open(file_path, encoding="utf-8") as f:
             lines.extend(f.readlines())
-    return _hash_python_lines(lines)
+    try:
+        source = "".join(lines)
+        tokens = [
+            tok
+            for tok in tokenize.generate_tokens(io.StringIO(source).readline)
+            if tok.type != tokenize.COMMENT
+        ]
+        stripped_lines = [line.rstrip() for line in tokenize.untokenize(tokens).splitlines() if line.rstrip()]
+        return hashlib.sha256("\n".join(stripped_lines).encode("utf-8")).hexdigest()
+    except (tokenize.TokenError, IndentationError):
+        return _hash_python_lines(lines)
 
 
 def convert_github_url(url_path: str) -> Tuple[str, Optional[str]]:
