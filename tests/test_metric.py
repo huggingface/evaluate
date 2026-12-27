@@ -642,6 +642,42 @@ class AccuracyWithNonStandardFeatureNames(EvaluationModule):
         return {"accuracy": 0.5}
 
 
+@pytest.mark.parametrize("method", ["add", "add_batch", "compute"])
+def test_invalid_alternative_features_with_non_standard_names(method, tmp_path):
+    metric = AccuracyWithNonStandardFeatureNames(cache_dir=tmp_path)
+    metric.info.features = [
+        Features({"inputs": Value("int64"), "targets": Value("int64")}),
+        Features({"inputs": Value("string"), "targets": Value("string")}),
+    ]
+    example = {"inputs": [1, 2], "targets": 3}
+    data = example if method == "add" else {key: [value] for key, value in example.items()}
+
+    with pytest.raises(ValueError) as exc_info:
+        getattr(metric, method)(**data)
+
+    message = str(exc_info.value)
+    assert "Feature option 0:" in message
+    assert "Feature option 1:" in message
+    assert "Input inputs: [1, 2]" in message
+    assert "Input targets: 3" in message
+
+
+def test_add_with_alternative_reference_formats(tmp_path):
+    metric = DummyMetric(cache_dir=tmp_path)
+    metric.info.features = [
+        Features({"predictions": Value("string"), "references": Sequence(Value("string"))}),
+        Features({"predictions": Value("string"), "references": Value("string")}),
+    ]
+
+    with pytest.raises(ValueError) as exc_info:
+        metric.add(prediction=["hello"], reference=["hello"])
+    assert "Input predictions: ['hello']" in str(exc_info.value)
+    assert "Input references: ['hello']" in str(exc_info.value)
+
+    metric.add(prediction="hello", reference="hello")
+    assert metric.compute()["accuracy"] == 1.0
+
+
 def test_metric_with_non_standard_feature_names_add(tmp_path):
     cache_dir = tmp_path / "cache"
     inputs, targets = AccuracyWithNonStandardFeatureNames.inputs_and_targets()

@@ -529,7 +529,7 @@ class EvaluationModule(EvaluationModuleInfoMixin):
             elif set(self.selected_feature_format) != {"references", "predictions"}:
                 error_msg = (
                     f"Module inputs don't match the expected format.\n"
-                    f"Expected format: {self.selected_feature_format },\n"
+                    f"Expected format: {self.selected_feature_format},\n"
                 )
                 error_msg_inputs = ",\n".join(
                     f"Input {input_name}: {summarize_if_long_list(batch[input_name])}"
@@ -539,7 +539,7 @@ class EvaluationModule(EvaluationModuleInfoMixin):
             else:
                 error_msg = (
                     f"Predictions and/or references don't match the expected format.\n"
-                    f"Expected format: {self.selected_feature_format },\n"
+                    f"Expected format: {self.selected_feature_format},\n"
                     f"Input predictions: {summarize_if_long_list(predictions)},\n"
                     f"Input references: {summarize_if_long_list(references)}"
                 )
@@ -549,17 +549,18 @@ class EvaluationModule(EvaluationModuleInfoMixin):
         """Add one prediction and reference for the evaluation module's stack.
 
         Args:
-            prediction (`list/array/tensor`, *optional*):
-                Predictions.
-            reference (`list/array/tensor`, *optional*):
-                References.
+            prediction (*optional*):
+                One prediction. Use `add_batch` to pass several examples.
+            reference (*optional*):
+                The reference for that prediction. Some metrics accept a list of references for one example.
 
         Example:
 
         ```py
         >>> import evaluate
         >>> accuracy = evaluate.load("accuracy")
-        >>> accuracy.add(references=[0,1], predictions=[1,0])
+        >>> accuracy.add(prediction=1, reference=0)
+        >>> accuracy.add(prediction=0, reference=1)
         ```
         """
         bad_inputs = [input_name for input_name in kwargs if input_name not in self._feature_names()]
@@ -607,13 +608,14 @@ class EvaluationModule(EvaluationModuleInfoMixin):
                 except (ValueError, TypeError):
                     continue
         feature_strings = "\n".join([f"Feature option {i}: {feature}" for i, feature in enumerate(self.features)])
-        error_msg = (
-            f"Predictions and/or references don't match the expected format.\n"
-            f"Expected format:\n{feature_strings},\n"
-            f"Input predictions: {summarize_if_long_list(example['predictions'])},\n"
-            f"Input references: {summarize_if_long_list(example['references'])}"
-        )
-        raise ValueError(error_msg) from None
+        if set(example) == {"predictions", "references"}:
+            description = "Predictions and/or references"
+        else:
+            description = "Evaluation module inputs"
+        inputs = ",\n".join(f"Input {name}: {summarize_if_long_list(value)}" for name, value in example.items())
+        raise ValueError(
+            f"{description} don't match the expected format.\nExpected format:\n{feature_strings},\n{inputs}"
+        ) from None
 
     def _feature_names(self):
         if isinstance(self.features, list):
