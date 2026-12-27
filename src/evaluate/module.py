@@ -510,6 +510,8 @@ class EvaluationModule(EvaluationModuleInfoMixin):
             )
         batch = {"predictions": predictions, "references": references, **kwargs}
         batch = {input_name: batch[input_name] for input_name in self._feature_names()}
+        if self.writer is None and all(len(col) == 0 for col in batch.values()):
+            return
         if self.writer is None:
             self.selected_feature_format = self._infer_feature_from_batch(batch)
             self._init_writer()
