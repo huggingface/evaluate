@@ -184,8 +184,15 @@ class BERTScore(evaluate.Metric):
             use_custom_baseline=baseline_path is not None,
         )
 
+        # The public hash records whether a baseline is custom, but not which
+        # language or file supplies the rescaling values cached by BERTScorer.
+        baseline = (lang, baseline_path) if rescale_with_baseline else None
         with filter_logging_context():
-            if not hasattr(self, "cached_bertscorer") or self.cached_bertscorer.hash != hashcode:
+            if (
+                not hasattr(self, "cached_bertscorer")
+                or self.cached_bertscorer.hash != hashcode
+                or getattr(self, "_cached_baseline", None) != baseline
+            ):
                 self.cached_bertscorer = scorer(
                     model_type=model_type,
                     num_layers=num_layers,
@@ -199,6 +206,7 @@ class BERTScore(evaluate.Metric):
                     rescale_with_baseline=rescale_with_baseline,
                     baseline_path=baseline_path,
                 )
+                self._cached_baseline = baseline
 
         (P, R, F) = self.cached_bertscorer.score(
             cands=predictions,
