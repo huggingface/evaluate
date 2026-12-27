@@ -115,7 +115,13 @@ class EvaluationModuleInfo:
     @classmethod
     def from_dict(cls, metric_info_dict: dict) -> "EvaluationModuleInfo":
         field_names = {f.name for f in dataclasses.fields(cls)}
-        return cls(**{k: v for k, v in metric_info_dict.items() if k in field_names})
+        filtered = {k: v for k, v in metric_info_dict.items() if k in field_names}
+        features = filtered.get("features")
+        if isinstance(features, list):
+            filtered["features"] = [Features.from_dict(f) if isinstance(f, dict) else f for f in features]
+        elif isinstance(features, dict):
+            filtered["features"] = Features.from_dict(features)
+        return cls(**filtered)
 
 
 @dataclass
