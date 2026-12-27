@@ -138,7 +138,7 @@ class Evaluator(ABC):
         # bootstrap only works with functions that use args and no kwargs
         def build_args_metric(metric, key, **kwargs):
             def args_metric(*args):
-                return metric.compute(**{k: v for k, v in zip(kwargs.keys(), args)})[key]
+                return metric.compute(**{k: v for k, v in zip(kwargs.keys(), args)}, **self.METRIC_KWARGS)[key]
 
             return args_metric
 
