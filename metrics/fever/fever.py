@@ -121,10 +121,13 @@ class FEVER(evaluate.Metric):
 
             if pred_label == gold_label:
                 label_correct += 1
-                for g_set in gold_sets:
-                    if set(g_set).issubset(pred_evidence):
-                        fever_correct += 1
-                        break
+                if gold_label == "NOT ENOUGH INFO":
+                    fever_correct += 1
+                else:
+                    for g_set in gold_sets:
+                        if set(g_set).issubset(pred_evidence):
+                            fever_correct += 1
+                            break
 
             gold_evidence = set().union(*gold_sets) if gold_sets else set()
             overlap = len(gold_evidence.intersection(pred_evidence))
