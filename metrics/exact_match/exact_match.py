@@ -118,8 +118,9 @@ class ExactMatch(evaluate.Metric):
             references = np.asarray(references)
 
         if ignore_case:
-            predictions = np.char.lower(predictions)
-            references = np.char.lower(references)
+            # Lowercasing can expand a string (e.g. U+0130). Size the arrays for the result.
+            predictions = np.asarray([s.lower() for s in predictions])
+            references = np.asarray([s.lower() for s in references])
 
         if ignore_punctuation:
             repl_table = string.punctuation.maketrans("", "", string.punctuation)
