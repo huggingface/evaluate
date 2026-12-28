@@ -11,8 +11,7 @@ tags:
 - evaluate
 - metric
 description: >-
-  Mean Absolute Percentage Error (MAPE) is the mean percentage error difference between the predicted and actual
-  values.
+  Mean Absolute Percentage Error (MAPE) measures the average absolute error relative to the magnitude of the reference values.
 ---
 
 # Metric Card for MAPE
@@ -20,7 +19,7 @@ description: >-
 
 ## Metric Description
 
-Mean Absolute Error (MAPE) is the mean of the percentage error of difference between the predicted $x_i$ and actual $y_i$ numeric values:
+Mean Absolute Percentage Error (MAPE) averages the absolute difference between each prediction $x_i$ and reference $y_i$ divided by the magnitude of the reference.
 ![image](https://user-images.githubusercontent.com/8100/200005316-c3975d32-8978-40f3-b541-c2ef57ec7c5b.png)
 
 ## How to Use
@@ -48,11 +47,11 @@ Optional arguments:
   - the array-like value defines weights used to average errors.
 
 ### Output Values
-This metric outputs a dictionary, containing the mean absolute error score, which is of type:
+The `mape` key contains the mean absolute percentage error as a relative value. For example, `0.2` represents a 20% error. The return type depends on `multioutput`.
 - `float`: if multioutput is `uniform_average` or an ndarray of weights, then the weighted average of all output errors is returned.
 - numeric array-like of shape (`n_outputs,`): if multioutput is `raw_values`, then the score is returned for each output separately. 
 
-Each MAPE `float` value is postive with the best value being 0.0.
+MAPE is nonnegative. A perfect prediction scores 0.0, and errors above 100% give scores greater than 1.0.
 
 Output Example(s):
 ```python
@@ -93,7 +92,11 @@ Example with multi-dimensional lists, and the `raw_values` config:
 ```
 
 ## Limitations and Bias
-One limitation of MAPE is that it cannot be used if the ground truth is zero or close to zero. This metric is also asymmetric in that it puts a heavier penalty on predictions less than the ground truth and a smaller penalty on predictions bigger than the ground truth and thus can lead to a bias of methods being select which under-predict if selected via this metric.
+For a fixed reference, underpredicting and overpredicting by the same amount give the same error. For example, predictions of 80 and 120 each give a MAPE of 0.2 when the reference is 100.
+
+Swapping a prediction and its reference can change the score because the reference sets the denominator. Predicting 100 for a reference of 80 gives 0.25, whereas predicting 80 for a reference of 100 gives 0.2.
+
+Small reference values can dominate the average. For a zero reference, the implementation uses a small positive denominator, so even a small nonzero prediction can produce a very large finite error.
 
 ## Citation(s)
 ```bibtex
