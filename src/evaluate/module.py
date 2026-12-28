@@ -15,6 +15,7 @@
 # Lint as: python3
 """ EvaluationModule base class."""
 import collections
+import copy
 import itertools
 import os
 import types
@@ -892,6 +893,10 @@ class CombinedEvaluations:
 
         self.force_prefix = force_prefix
 
+    def _unique_evaluation_modules(self):
+        # Aliases share an accumulator, but distinct instances may use different configurations.
+        return {id(module): module for module in self.evaluation_modules}.values()
+
     def add(self, prediction=None, reference=None, **kwargs):
         """Add one prediction and reference for each evaluation module's stack.
 
@@ -912,7 +917,7 @@ class CombinedEvaluations:
         ...     clf_metrics.add(references=ref, predictions=pred)
         ```
         """
-        for evaluation_module in self.evaluation_modules:
+        for evaluation_module in self._unique_evaluation_modules():
             batch = {"predictions": prediction, "references": reference, **kwargs}
             batch = {input_name: batch[input_name] for input_name in evaluation_module._feature_names()}
             evaluation_module.add(**batch)
@@ -936,7 +941,7 @@ class CombinedEvaluations:
         ...     clf_metrics.add(references=refs, predictions=preds)
         ```
         """
-        for evaluation_module in self.evaluation_modules:
+        for evaluation_module in self._unique_evaluation_modules():
             batch = {"predictions": predictions, "references": references, **kwargs}
             batch = {input_name: batch[input_name] for input_name in evaluation_module._feature_names()}
             evaluation_module.add_batch(**batch)
@@ -973,10 +978,17 @@ class CombinedEvaluations:
         ```
         """
         results = []
+        computed_results = {}
 
         for evaluation_module in self.evaluation_modules:
+            module_id = id(evaluation_module)
+            if module_id in computed_results:
+                results.append(copy.deepcopy(computed_results[module_id]))
+                continue
             batch = {"predictions": predictions, "references": references, **kwargs}
-            results.append(evaluation_module.compute(**batch))
+            result = evaluation_module.compute(**batch)
+            computed_results[module_id] = result
+            results.append(result)
 
         return self._merge_results(results)
 
