@@ -757,3 +757,100 @@ class TestEvaluationcombined_evaluation(TestCase):
         self.assertDictEqual(
             expected_result, combined_evaluation.compute(predictions=predictions, references=references, pos_label=0)
         )
+
+
+class CountingNestedDummyMetric(DummyMetric):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.compute_calls = 0
+
+    def _compute(self, predictions, references):
+        self.compute_calls += 1
+        result = super()._compute(predictions, references)
+        result["counts"] = {"n": len(predictions)}
+        return result
+
+
+@pytest.mark.parametrize("keep_in_memory", [False, True])
+@pytest.mark.parametrize("mode", ["add", "add_batch", "add_batch_with_tail_compute"])
+@pytest.mark.parametrize("as_dict", [False, True])
+def test_combined_shared_module_incremental_and_reuse(keep_in_memory, mode, as_dict, tmp_path):
+    cache_dir = str(tmp_path / "cache")
+    shared = CountingNestedDummyMetric(cache_dir=cache_dir, keep_in_memory=keep_in_memory)
+    other = AnotherDummyMetric(cache_dir=cache_dir, keep_in_memory=keep_in_memory)
+    combined = (
+        combine({"primary": shared, "other": other, "alias": shared}) if as_dict else combine([shared, other, shared])
+    )
+
+    (preds_0, refs_0), (preds_1, refs_1) = DummyMetric.distributed_predictions_and_references()
+    if mode == "add":
+        for pred, ref in zip(preds_0 + preds_1, refs_0 + refs_1):
+            combined.add(prediction=pred, reference=ref)
+        first_result = combined.compute()
+    elif mode == "add_batch":
+        combined.add_batch(predictions=preds_0, references=refs_0)
+        combined.add_batch(predictions=[], references=[])
+        combined.add_batch(predictions=preds_1, references=refs_1)
+        first_result = combined.compute()
+    else:
+        combined.add_batch(predictions=preds_0, references=refs_0)
+        combined.add_batch(predictions=[], references=[])
+        first_result = combined.compute(predictions=preds_1, references=refs_1)
+
+    expected_shared = {**DummyMetric.distributed_expected_results(), "counts": {"n": len(preds_0) + len(preds_1)}}
+    prefixes = ("primary", "alias") if as_dict else (f"{shared.name}_0", f"{shared.name}_1")
+    expected_first = {"other_set_equality" if as_dict else f"{other.name}_set_equality": False}
+    for prefix in prefixes:
+        for key, value in expected_shared.items():
+            expected_first[f"{prefix}_{key}"] = value
+
+    assert first_result == expected_first
+    assert shared.compute_calls == 1
+    assert len(shared) == 0
+    assert len(other) == 0
+
+    first_result[f"{prefixes[0]}_counts"]["n"] = -1
+    assert first_result[f"{prefixes[1]}_counts"]["n"] == len(preds_0) + len(preds_1)
+
+    other_preds, other_refs = DummyMetric.other_predictions_and_references()
+    combined.add_batch(predictions=other_preds, references=other_refs)
+    second_result = combined.compute()
+    expected_second_shared = {**DummyMetric.other_expected_results(), "counts": {"n": len(other_preds)}}
+    expected_second = {"other_set_equality" if as_dict else f"{other.name}_set_equality": False}
+    for prefix in prefixes:
+        for key, value in expected_second_shared.items():
+            expected_second[f"{prefix}_{key}"] = value
+
+    assert second_result == expected_second
+    assert shared.compute_calls == 2
+    assert len(shared) == 0
+
+
+def test_combined_shared_module_direct_compute_single_eval(tmp_path):
+    shared = CountingNestedDummyMetric(cache_dir=str(tmp_path / "cache"), keep_in_memory=True)
+    combined = combine({"a": shared, "b": shared})
+    preds, refs = DummyMetric.predictions_and_references()
+    result = combined.compute(predictions=preds, references=refs)
+
+    expected_shared = {**DummyMetric.expected_results(), "counts": {"n": len(preds)}}
+    assert result == {f"{prefix}_{key}": value for prefix in ("a", "b") for key, value in expected_shared.items()}
+    assert shared.compute_calls == 1
+    result["a_counts"]["n"] = 0
+    assert result["b_counts"]["n"] == len(preds)
+
+
+def test_combined_distinct_same_class_modules_independent(tmp_path):
+    cache_dir = str(tmp_path / "cache")
+    first = CountingNestedDummyMetric(cache_dir=cache_dir, keep_in_memory=True)
+    second = CountingNestedDummyMetric(cache_dir=cache_dir, keep_in_memory=True)
+    combined = combine([first, second])
+
+    preds, refs = DummyMetric.predictions_and_references()
+    combined.add_batch(predictions=preds, references=refs)
+    result = combined.compute()
+
+    expected_single = {**DummyMetric.expected_results(), "counts": {"n": len(preds)}}
+    expected = {f"{first.name}_{idx}_{key}": value for idx in range(2) for key, value in expected_single.items()}
+    assert result == expected
+    assert first.compute_calls == 1
+    assert second.compute_calls == 1
