@@ -284,6 +284,8 @@ class Sari(evaluate.Metric):
             raise ValueError("Sources length must match predictions and references lengths.")
         sari_score = 0
         for src, pred, refs in zip(sources, predictions, references):
+            if not refs:
+                raise ValueError("Each prediction must have at least one reference.")
             sari_score += SARIsent(normalize(src), normalize(pred), [normalize(sent) for sent in refs])
         sari_score = sari_score / len(predictions)
         return {"sari": 100 * sari_score}
