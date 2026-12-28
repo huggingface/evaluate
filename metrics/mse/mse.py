@@ -101,13 +101,13 @@ class Mse(evaluate.Metric):
     def _get_feature_types(self):
         if self.config_name == "multilist":
             return {
-                "predictions": datasets.Sequence(datasets.Value("float")),
-                "references": datasets.Sequence(datasets.Value("float")),
+                "predictions": datasets.Sequence(datasets.Value("float64")),
+                "references": datasets.Sequence(datasets.Value("float64")),
             }
         else:
             return {
-                "predictions": datasets.Value("float"),
-                "references": datasets.Value("float"),
+                "predictions": datasets.Value("float64"),
+                "references": datasets.Value("float64"),
             }
 
     def _compute(self, predictions, references, sample_weight=None, multioutput="uniform_average", squared=True):
