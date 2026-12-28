@@ -60,8 +60,10 @@ Args:
         Valid names:
         `"rouge{n}"` (e.g. `"rouge1"`, `"rouge2"`) where: {n} is the n-gram based scoring,
         `"rougeL"`: Longest common subsequence based scoring.
-        `"rougeLsum"`: rougeLsum splits text using `"\n"`.
+        `"rougeLsum"`: uses newline-separated sentences by default.
         See details in https://github.com/huggingface/datasets/issues/617
+    split_summaries: If True, use NLTK sentence tokenization for rougeLsum. Requires
+        the English Punkt data for your NLTK version (punkt_tab on recent releases).
     use_stemmer: Bool indicating whether Porter stemmer should be used to strip word suffixes.
     use_aggregator: Return aggregates if this is set to True
 Returns:
@@ -119,7 +121,14 @@ class Rouge(evaluate.Metric):
         )
 
     def _compute(
-        self, predictions, references, rouge_types=None, use_aggregator=True, use_stemmer=False, tokenizer=None
+        self,
+        predictions,
+        references,
+        rouge_types=None,
+        use_aggregator=True,
+        use_stemmer=False,
+        tokenizer=None,
+        split_summaries=False,
     ):
         if rouge_types is None:
             rouge_types = ["rouge1", "rouge2", "rougeL", "rougeLsum"]
@@ -129,7 +138,9 @@ class Rouge(evaluate.Metric):
         if tokenizer is not None:
             tokenizer = Tokenizer(tokenizer)
 
-        scorer = rouge_scorer.RougeScorer(rouge_types=rouge_types, use_stemmer=use_stemmer, tokenizer=tokenizer)
+        scorer = rouge_scorer.RougeScorer(
+            rouge_types=rouge_types, use_stemmer=use_stemmer, tokenizer=tokenizer, split_summaries=split_summaries
+        )
         if use_aggregator:
             aggregator = scoring.BootstrapAggregator()
         else:
