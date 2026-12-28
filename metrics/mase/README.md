@@ -97,7 +97,7 @@ Example with multi-dimensional lists, and the `raw_values` config:
 >>> training = [[0.5, 1], [-1, 1], [7, -6]]
 >>> results = mase_metric.compute(predictions=predictions, references=references, training=training)
 >>> print(results)
-{'mase': 0.1818...}
+{'mase': 0.1954...}
 >>> results = mase_metric.compute(predictions=predictions, references=references, training=training, multioutput='raw_values')
 >>> print(results)
 {'mase': array([0.1052..., 0.2857...])}
