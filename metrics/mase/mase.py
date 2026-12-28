@@ -19,7 +19,6 @@ from sklearn.metrics import mean_absolute_error
 
 import evaluate
 
-
 _CITATION = """\
 @article{HYNDMAN2006679,
     title = {Another look at measures of forecast accuracy},
@@ -61,7 +60,7 @@ Args:
 
 Returns:
     mase : mean absolute scaled error.
-        If multioutput is "raw_values", then mean absolute percentage error is returned for each output separately. If multioutput is "uniform_average" or an ndarray of weights, then the weighted average of all output errors is returned.
+        If multioutput is "raw_values", then mean absolute scaled error is returned for each output separately. If multioutput is "uniform_average" or an ndarray of weights, then the weighted average of all output errors is returned.
         MASE output is non-negative floating point. The best value is 0.0.
 Examples:
 
@@ -81,13 +80,13 @@ Examples:
     >>> training = [[0.5, 1], [-1, 1], [7, -6]]
     >>> results = mase_metric.compute(predictions=predictions, references=references, training=training)
     >>> print(results)
-    {'mase': 0.18181818181818182}
+    {'mase': 0.19548872180451127}
     >>> results = mase_metric.compute(predictions=predictions, references=references, training=training, multioutput='raw_values')
     >>> print(results)
     {'mase': array([0.10526316, 0.28571429])}
     >>> results = mase_metric.compute(predictions=predictions, references=references, training=training, multioutput=[0.3, 0.7])
     >>> print(results)
-    {'mase': 0.21935483870967742}
+    {'mase': 0.23157894736842102}
 """
 
 
@@ -124,17 +123,18 @@ class Mase(evaluate.Metric):
         multioutput="uniform_average",
     ):
 
-        y_pred_naive = training[:-periodicity]
-        mae_naive = mean_absolute_error(training[periodicity:], y_pred_naive, multioutput=multioutput)
+        # A series' naive error sets its own scale. Averaging first would
+        # implicitly give larger-scale series more weight in the final score.
+        mae_naive = mean_absolute_error(training[periodicity:], training[:-periodicity], multioutput="raw_values")
+        mae_score = mean_absolute_error(references, predictions, sample_weight=sample_weight, multioutput="raw_values")
+        if mae_naive.shape != mae_score.shape:
+            raise ValueError("Training and forecast data must have the same number of outputs.")
 
-        mae_score = mean_absolute_error(
-            references,
-            predictions,
-            sample_weight=sample_weight,
-            multioutput=multioutput,
-        )
-
-        epsilon = np.finfo(np.float64).eps
-        mase_score = mae_score / np.maximum(mae_naive, epsilon)
-
-        return {"mase": mase_score}
+        scaled_errors = mae_score / np.maximum(mae_naive, np.finfo(np.float64).eps)
+        if isinstance(multioutput, str):
+            if multioutput == "raw_values":
+                return {"mase": scaled_errors}
+            if multioutput != "uniform_average":
+                raise ValueError("multioutput must be 'raw_values', 'uniform_average', or an array of weights.")
+            multioutput = None
+        return {"mase": float(np.average(scaled_errors, weights=multioutput))}
