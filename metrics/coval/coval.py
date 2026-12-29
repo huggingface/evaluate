@@ -12,9 +12,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 """ CoVal metric. """
+from itertools import chain
+
 import coval  # From: git+https://github.com/ns-moosavi/coval.git noqa: F401
 import datasets
-from coval.conll import reader, util
+from coval.conll import reader
 from coval.eval import evaluator
 
 import evaluate
@@ -301,12 +303,8 @@ class Coval(evaluate.Metric):
             ("lea", evaluator.lea),
         ]
 
-        if min_span:
-            has_gold_parse = util.check_gold_parse_annotation(references)
-            if not has_gold_parse:
-                raise NotImplementedError("References should have gold parse annotation to use 'min_span'.")
-                # util.parse_key_file(key_file)
-                # key_file = key_file + ".parsed"
+        if min_span and not check_gold_parse_annotation(chain.from_iterable(references)):
+            raise NotImplementedError("References should have gold parse annotation to use 'min_span'.")
 
         score = compute_score(
             key_lines=references,
