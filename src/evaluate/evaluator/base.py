@@ -234,7 +234,13 @@ class Evaluator(ABC):
         input_column: str = "text",
         label_column: str = "label",
         label_mapping: Optional[Dict[str, Number]] = None,
+        generation_kwargs: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, float]:
+        """Evaluate the pipeline on the supplied dataset.
+
+        For text generation, pass generation_kwargs such as {"max_new_tokens": 32}
+        to configure the pipeline for this call only.
+        """
 
         result = {}
 
@@ -252,7 +258,7 @@ class Evaluator(ABC):
         metric = self.prepare_metric(metric)
 
         # Compute predictions
-        predictions, perf_results = self.call_pipeline(pipe, pipe_inputs)
+        predictions, perf_results = self.call_pipeline(pipe, pipe_inputs, **(generation_kwargs or {}))
         predictions = self.predictions_processor(predictions, label_mapping)
 
         metric_inputs.update(predictions)
