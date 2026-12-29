@@ -63,8 +63,8 @@ class Wilcoxon(evaluate.Comparison):
             inputs_description=_KWARGS_DESCRIPTION,
             features=datasets.Features(
                 {
-                    "predictions1": datasets.Value("float"),
-                    "predictions2": datasets.Value("float"),
+                    "predictions1": datasets.Value("float64"),
+                    "predictions2": datasets.Value("float64"),
                 }
             ),
         )
