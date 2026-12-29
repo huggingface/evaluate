@@ -337,7 +337,7 @@ def http_get(
     headers["user-agent"] = get_datasets_user_agent(user_agent=headers.get("user-agent"))
     if resume_size > 0:
         headers["Range"] = f"bytes={resume_size:d}-"
-    response = _request_with_retry(
+    with _request_with_retry(
         method="GET",
         url=url,
         stream=True,
@@ -346,22 +346,28 @@ def http_get(
         cookies=cookies,
         max_retries=max_retries,
         timeout=timeout,
-    )
-    if response.status_code == 416:  # Range not satisfiable
-        return
-    content_length = response.headers.get("Content-Length")
-    total = resume_size + int(content_length) if content_length is not None else None
-    with logging.tqdm(
-        unit="B",
-        unit_scale=True,
-        total=total,
-        initial=resume_size,
-        desc=desc or "Downloading",
-        disable=not logging.is_progress_bar_enabled(),
-    ) as progress:
-        for chunk in response.iter_content(chunk_size=1024):
-            progress.update(len(chunk))
-            temp_file.write(chunk)
+    ) as response:
+        # A range error can mean that a previous download already received the entire file.
+        if (
+            response.status_code == 416
+            and resume_size > 0
+            and response.headers.get("Content-Range", "").lower() == f"bytes */{resume_size}"
+        ):
+            return
+        response.raise_for_status()
+        content_length = response.headers.get("Content-Length")
+        total = resume_size + int(content_length) if content_length is not None else None
+        with logging.tqdm(
+            unit="B",
+            unit_scale=True,
+            total=total,
+            initial=resume_size,
+            desc=desc or "Downloading",
+            disable=not logging.is_progress_bar_enabled(),
+        ) as progress:
+            for chunk in response.iter_content(chunk_size=1024):
+                progress.update(len(chunk))
+                temp_file.write(chunk)
 
 
 def http_head(
@@ -388,6 +394,18 @@ def request_etag(url: str, token: Optional[Union[str, bool]] = None) -> Optional
     response.raise_for_status()
     etag = response.headers.get("ETag") if response.ok else None
     return etag
+
+
+@contextmanager
+def _temporary_download_file(cache_dir):
+    # Close before removing the file so failed downloads can be cleaned up on Windows too.
+    temp_file = tempfile.NamedTemporaryFile(dir=cache_dir, delete=False)
+    try:
+        with temp_file:
+            yield temp_file
+    except Exception:
+        os.remove(temp_file.name)
+        raise
 
 
 def get_from_cache(
@@ -537,7 +555,7 @@ def get_from_cache(
             else:
                 resume_size = 0
         else:
-            temp_file_manager = partial(tempfile.NamedTemporaryFile, dir=cache_dir, delete=False)
+            temp_file_manager = partial(_temporary_download_file, cache_dir)
             resume_size = 0
 
         # Download to temporary file, then copy to cache dir once finished.
