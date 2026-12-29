@@ -868,6 +868,18 @@ class TestTextGenerationEvaluator(TestCase):
         self.pipe = DummyTextGenerationPipeline(num_return_sequences=4)
         self.evaluator = evaluator("text-generation")
 
+    def test_generation_kwargs_are_scoped_to_one_call(self):
+        pipe = mock.Mock(wraps=self.pipe, task=self.pipe.task)
+        metric = mock.Mock()
+        metric.compute.return_value = {"word_count": 8}
+        generation_kwargs = {"max_new_tokens": 5, "do_sample": False}
+
+        self.evaluator.compute(model_or_pipeline=pipe, data=self.data, metric=metric, generation_kwargs=generation_kwargs)
+        self.assertEqual(pipe.call_args.kwargs, generation_kwargs)
+
+        self.evaluator.compute(model_or_pipeline=pipe, data=self.data, metric=metric)
+        self.assertEqual(pipe.call_args.kwargs, {})
+
     def test_class_init(self):
         evaluator = TextGenerationEvaluator()
         self.assertEqual(evaluator.task, "text-generation")
