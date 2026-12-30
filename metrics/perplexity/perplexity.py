@@ -49,11 +49,12 @@ Args:
     add_start_token (bool): whether to add the start token to the texts,
         so the perplexity can include the probability of the first word. Defaults to True.
     device (str): device to run on, defaults to 'cuda' when available
+    max_length (int, optional): truncate each text to this many tokens, including
+        the start token when enabled. By default, inputs are not truncated.
 Returns:
-    perplexity: dictionary containing the perplexity scores for the texts
-        in the input list, as well as the mean perplexity. If one of the input texts is
-        longer than the max input length of the model, then it is truncated to the
-        max length for the perplexity computation.
+    perplexity: dictionary containing one perplexity per independent input text
+        in 'perplexities' and their arithmetic mean in 'mean_perplexity'.
+        Each text has equal weight regardless of its token count.
 Examples:
     Example 1:
         >>> perplexity = evaluate.load("perplexity", module_type="metric")
@@ -71,16 +72,15 @@ Examples:
     Example 2:
         >>> from datasets import load_dataset
         >>> perplexity = evaluate.load("perplexity", module_type="metric")
-        >>> input_texts = load_dataset("wikitext", "wikitext-2-raw-v1", split="test")["text"][:10] # doctest: +SKIP
+        >>> dataset = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
+        >>> input_texts = dataset[:50]["text"]
         >>> input_texts = [s for s in input_texts if s!='']
         >>> results = perplexity.compute(model_id='gpt2',
         ...                              predictions=input_texts)
         >>> print(list(results.keys()))
         ['perplexities', 'mean_perplexity']
-        >>> print(round(results["mean_perplexity"], 2)) # doctest: +SKIP
-        576.76
-        >>> print(round(results["perplexities"][0], 2)) # doctest: +SKIP
-        889.28
+        >>> len(results["perplexities"]) == len(input_texts)
+        True
 """
 
 

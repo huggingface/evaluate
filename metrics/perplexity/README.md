@@ -48,10 +48,18 @@ results = perplexity.compute(predictions=predictions, model_id='gpt2')
 - **batch_size** (int): the batch size to run texts through the model. Defaults to 16.
 - **add_start_token** (bool): whether to add the start token to the texts, so the perplexity can include the probability of the first word. Defaults to True.
 - **device** (str): device to run on, defaults to `cuda` when available
+- **max_length** (int, optional): Truncate each input to this many tokens, including the start token when enabled. By default the metric does not truncate inputs. A text longer than the model's context window can cause an error.
 
 ### Output Values
-This metric outputs a dictionary with the perplexity scores for the text input in the list, and the average perplexity.
-If one of the input texts is longer than the max input length of the model, then it is truncated to the max length for the perplexity computation.
+
+- `perplexities` contains one score per input text. Each text starts a new context.
+- `mean_perplexity` is the arithmetic mean of these scores. A short heading and a long paragraph have equal weight.
+
+For example, if two texts have perplexities of 4 and 16, the reported mean is 10.
+Pooling their token losses before exponentiating gives a different result.
+With equal numbers of scored tokens, that calculation gives `sqrt(4 * 16) = 8`.
+
+The metric returns a dictionary like this:
 
 ```
 {'perplexities': [8.182524681091309, 33.42122268676758, 27.012239456176758], 'mean_perplexity': 22.871995608011883}
@@ -65,6 +73,8 @@ The range of this metric is [0, inf). A lower score is better.
 ### Examples
 Calculating perplexity on predictions defined here:
 ```python
+import evaluate
+
 perplexity = evaluate.load("perplexity", module_type="metric")
 input_texts = ["lorem ipsum", "Happy Birthday!", "Bienvenue"]
 results = perplexity.compute(model_id='gpt2',
@@ -77,21 +87,21 @@ print(round(results["mean_perplexity"], 2))
 print(round(results["perplexities"][0], 2))
 >>>32.25
 ```
-Calculating perplexity on predictions loaded in from a dataset:
+The following example selects the first 50 rows of WikiText and drops empty
+strings. Each remaining row is scored independently. A sliding-window
+evaluation of the joined corpus can use preceding rows as context and
+aggregate losses across tokens. To compare results, match the input rows,
+context boundaries, start-token setting and aggregation method.
 ```python
+import datasets
+import evaluate
+
 perplexity = evaluate.load("perplexity", module_type="metric")
-input_texts = datasets.load_dataset("wikitext",
-                                    "wikitext-2-raw-v1",
-                                    split="test")["text"][:50]
-input_texts = [s for s in input_texts if s!='']
-results = perplexity.compute(model_id='gpt2',
-                             predictions=input_texts)
-print(list(results.keys()))
->>>['perplexities', 'mean_perplexity']
-print(round(results["mean_perplexity"], 2))
->>>576.76
-print(round(results["perplexities"][0], 2))
->>>889.28
+dataset = datasets.load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split="test")
+input_texts = [s for s in dataset[:50]["text"] if s]
+results = perplexity.compute(model_id="gpt2", predictions=input_texts)
+assert len(results["perplexities"]) == len(input_texts)
+print(results["mean_perplexity"])
 ```
 
 ## Limitations and Bias
