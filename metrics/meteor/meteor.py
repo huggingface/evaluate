@@ -152,14 +152,8 @@ class Meteor(evaluate.Metric):
         else:
             if multiple_refs:
                 scores = [
-                    meteor_score.meteor_score(
-                        [[word_tokenize(ref) for ref in group] for group in references][0],
-                        word_tokenize(pred),
-                        alpha=alpha,
-                        beta=beta,
-                        gamma=gamma,
-                    )
-                    for ref, pred in zip(references, predictions)
+                    meteor_score.meteor_score(refs, pred, alpha=alpha, beta=beta, gamma=gamma)
+                    for refs, pred in zip(references, predictions)
                 ]
             else:
                 scores = [
