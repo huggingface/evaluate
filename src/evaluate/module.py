@@ -242,12 +242,14 @@ class EvaluationModule(EvaluationModuleInfoMixin):
         self.cache_file_name = None
         self.filelock = None
         self.rendez_vous_lock = None
+        self.busy_lock = None
 
         # This is all the cache files on which we have a lock when we are in a distributed setting
         self.file_paths = None
         self.filelocks = None
 
         self._cache_file_suffix = ""
+        self._last_finalized_suffix = None
 
         # This fingerprints the evaluation module according to the hashed contents of the module code
         self._hash = hash
@@ -276,15 +278,76 @@ class EvaluationModule(EvaluationModuleInfoMixin):
         os.makedirs(builder_data_dir, exist_ok=True)
         return builder_data_dir
 
-    def _get_cache_file_path(self, process_id: int) -> str:
-        return os.path.join(
-            self.data_dir, f"{self.experiment_id}-{self.num_process}-{process_id}{self._cache_file_suffix}.arrow"
+    def _get_cache_file_path(self, process_id: int, suffix: Optional[str] = None) -> str:
+        if suffix is None:
+            suffix = self._cache_file_suffix
+        return os.path.join(self.data_dir, f"{self.experiment_id}-{self.num_process}-{process_id}{suffix}.arrow")
+
+    def _get_rendez_vous_lock_path(self, suffix: Optional[str] = None) -> str:
+        if suffix is None:
+            suffix = self._cache_file_suffix
+        return os.path.join(self.data_dir, f"{self.experiment_id}-{self.num_process}{suffix}-rdv.lock")
+
+    def _get_wait_lock_path(self, process_id: int, suffix: str) -> str:
+        return os.path.join(self.data_dir, f"{self.experiment_id}-{self.num_process}-{process_id}{suffix}-wait.lock")
+
+    def _get_busy_lock_path(self, suffix: Optional[str] = None) -> str:
+        if suffix is None:
+            suffix = self._cache_file_suffix
+        return os.path.join(self.data_dir, f"{self.experiment_id}-{self.num_process}{suffix}-busy.lock")
+
+    @staticmethod
+    def _is_file_locked(lock_path: str) -> bool:
+        lock = FileLock(lock_path)
+        try:
+            lock.acquire(timeout=0)
+        except Timeout:
+            return True
+        else:
+            lock.release()
+            return False
+
+    def _is_slot_in_progress(self, suffix: str) -> bool:
+        return self._is_file_locked(self._get_cache_file_path(0, suffix) + ".lock")
+
+    def _is_slot_active_for_worker(self, suffix: str) -> bool:
+        if not self._is_slot_in_progress(suffix):
+            return False
+        own_cache_path = self._get_cache_file_path(self.process_id, suffix)
+        if os.path.exists(own_cache_path):
+            return True
+        return self._is_file_locked(self._get_busy_lock_path(suffix))
+
+    def _has_waiting_worker(self, suffix: str, exclude_process_id: Optional[int] = None) -> bool:
+        return any(
+            self._is_file_locked(self._get_wait_lock_path(process_id, suffix))
+            for process_id in range(1, self.num_process)
+            if process_id != exclude_process_id
         )
 
-    def _get_rendez_vous_lock_path(self) -> str:
-        return os.path.join(
-            self.data_dir, f"{self.experiment_id}-{self.num_process}{self._cache_file_suffix}-rdv.lock"
-        )
+    def _select_distributed_slot(self) -> Tuple[str, Optional[FileLock]]:
+        if self.process_id == 0:
+            for candidate in (".next", ""):
+                if self._has_waiting_worker(candidate):
+                    return candidate, None
+            return "", None
+
+        prev = self._last_finalized_suffix
+        if prev is not None:
+            other = ".next" if prev == "" else ""
+            if self._is_slot_active_for_worker(prev):
+                wait_lock = FileLock(self._get_wait_lock_path(self.process_id, other))
+                wait_lock.acquire(timeout=self.timeout)
+                if self._is_slot_active_for_worker(prev):
+                    return other, wait_lock
+                wait_lock.release()
+
+        if self._has_waiting_worker(".next", exclude_process_id=self.process_id) or self._is_slot_in_progress(
+            ".next"
+        ):
+            return ".next", None
+
+        return "", None
 
     def _create_cache_file(self, timeout=1) -> Tuple[str, FileLock]:
         """Create a new cache file. If the default cache file is used, we generated a new hash."""
@@ -396,6 +459,8 @@ class EvaluationModule(EvaluationModuleInfoMixin):
         # release the locks of the processes > 0 so that process 0 can lock them to read + delete the data
         if self.filelock is not None and self.process_id > 0:
             self.filelock.release()
+            if not self.keep_in_memory:
+                self._last_finalized_suffix = self._cache_file_suffix
 
         if self.keep_in_memory:
             # Read the predictions and references
@@ -419,6 +484,9 @@ class EvaluationModule(EvaluationModuleInfoMixin):
             # Store file paths and locks and we will release/delete them after the computation.
             self.file_paths = file_paths
             self.filelocks = filelocks
+            if self.num_process > 1:
+                self.busy_lock = FileLock(self._get_busy_lock_path())
+                self.busy_lock.acquire()
 
     def compute(self, *, predictions=None, references=None, **kwargs) -> Optional[dict]:
         """Compute the evaluation module.
@@ -467,12 +535,6 @@ class EvaluationModule(EvaluationModuleInfoMixin):
         self.filelock = None
         self.selected_feature_format = None
 
-        if self.num_process > 1:
-            # Workers can start another round before rank 0 has consumed their files. Alternate both
-            # the data and rendez-vous paths. Two sets suffice because workers must rendezvous with
-            # rank 0 before they can finish the next round and reuse the previous paths.
-            self._cache_file_suffix = "" if self._cache_file_suffix else ".next"
-
         if self.process_id == 0:
             self.data.set_format(type=self.info.format)
 
@@ -485,15 +547,22 @@ class EvaluationModule(EvaluationModuleInfoMixin):
                 del self.data
                 self.data = None
             else:
-                # Release locks and delete all the cache files. Process 0 is released last.
-                for filelock, file_path in reversed(list(zip(self.filelocks, self.file_paths))):
+                # Delete all cache files while all locks are still held, then release worker locks
+                # before rank 0 so workers probing the active slot see a consistent post-cleanup state.
+                del self.data
+                self.data = None
+                del self.writer
+                self.writer = None
+                for file_path in self.file_paths:
                     logger.info(f"Removing {file_path}")
-                    del self.data
-                    self.data = None
-                    del self.writer
-                    self.writer = None
                     os.remove(file_path)
+                for filelock in reversed(self.filelocks):
                     filelock.release()
+                if self.busy_lock is not None:
+                    self.busy_lock.release()
+                    self.busy_lock = None
+                self.file_paths = None
+                self.filelocks = None
 
             return output
         else:
@@ -637,45 +706,58 @@ class EvaluationModule(EvaluationModuleInfoMixin):
         return feature_names
 
     def _init_writer(self, timeout=1):
+        wait_lock = None
         if self.num_process > 1:
-            if self.process_id == 0:
-                file_path = self._get_rendez_vous_lock_path()
-                self.rendez_vous_lock = FileLock(file_path)
-                try:
-                    self.rendez_vous_lock.acquire(timeout=timeout)
-                except TimeoutError:
-                    raise ValueError(
-                        f"Error in _init_writer: another evalution module instance is already using the local cache file at {file_path}. "
-                        f"Please specify an experiment_id (currently: {self.experiment_id}) to avoid collision "
-                        f"between distributed evaluation module instances."
-                    ) from None
+            # Coordinate slot ("", ".next") across ranks via the shared filesystem so both
+            # fast workers advancing ahead of rank 0 and ranks recreating EvaluationModule
+            # instances at different times agree on the same data and rendez-vous paths.
+            self._cache_file_suffix, wait_lock = self._select_distributed_slot()
 
-        if self.keep_in_memory:
-            self.buf_writer = pa.BufferOutputStream()
-            self.writer = ArrowWriter(
-                features=self.selected_feature_format, stream=self.buf_writer, writer_batch_size=self.writer_batch_size
-            )
-        else:
-            self.buf_writer = None
+        try:
+            if self.num_process > 1:
+                if self.process_id == 0:
+                    file_path = self._get_rendez_vous_lock_path()
+                    self.rendez_vous_lock = FileLock(file_path)
+                    try:
+                        self.rendez_vous_lock.acquire(timeout=timeout)
+                    except TimeoutError:
+                        raise ValueError(
+                            f"Error in _init_writer: another evalution module instance is already using the local cache file at {file_path}. "
+                            f"Please specify an experiment_id (currently: {self.experiment_id}) to avoid collision "
+                            f"between distributed evaluation module instances."
+                        ) from None
 
-            # Get cache file name and lock it
-            if self.cache_file_name is None or self.filelock is None:
-                cache_file_name, filelock = self._create_cache_file()  # get ready
-                self.cache_file_name = cache_file_name
-                self.filelock = filelock
-
-            self.writer = ArrowWriter(
-                features=self.selected_feature_format,
-                path=self.cache_file_name,
-                writer_batch_size=self.writer_batch_size,
-            )
-        # Setup rendez-vous here if
-        if self.num_process > 1:
-            if self.process_id == 0:
-                self._check_all_processes_locks()  # wait for everyone to be ready
-                self.rendez_vous_lock.release()  # let everyone go
+            if self.keep_in_memory:
+                self.buf_writer = pa.BufferOutputStream()
+                self.writer = ArrowWriter(
+                    features=self.selected_feature_format,
+                    stream=self.buf_writer,
+                    writer_batch_size=self.writer_batch_size,
+                )
             else:
-                self._check_rendez_vous()  # wait for master to be ready and to let everyone go
+                self.buf_writer = None
+
+                # Get cache file name and lock it
+                if self.cache_file_name is None or self.filelock is None:
+                    cache_file_name, filelock = self._create_cache_file()  # get ready
+                    self.cache_file_name = cache_file_name
+                    self.filelock = filelock
+
+                self.writer = ArrowWriter(
+                    features=self.selected_feature_format,
+                    path=self.cache_file_name,
+                    writer_batch_size=self.writer_batch_size,
+                )
+            # Setup rendez-vous here if
+            if self.num_process > 1:
+                if self.process_id == 0:
+                    self._check_all_processes_locks()  # wait for everyone to be ready
+                    self.rendez_vous_lock.release()  # let everyone go
+                else:
+                    self._check_rendez_vous()  # wait for master to be ready and to let everyone go
+        finally:
+            if wait_lock is not None:
+                wait_lock.release()
 
     def _info(self) -> EvaluationModuleInfo:
         """Construct the EvaluationModuleInfo object. See `EvaluationModuleInfo` for details.
