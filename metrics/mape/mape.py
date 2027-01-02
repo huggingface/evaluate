@@ -74,10 +74,10 @@ Examples:
     >>> references = [[0.1, 2], [-1, 2], [8, -5]]
     >>> results = mape_metric.compute(predictions=predictions, references=references)
     >>> print(results)
-    {'mape': 0.8874999875823658}
+    {'mape': 0.8875}
     >>> results = mape_metric.compute(predictions=predictions, references=references, multioutput='raw_values')
     >>> print(results)
-    {'mape': array([1.37499998, 0.4       ])}
+    {'mape': array([1.375, 0.4  ])}
 """
 
 
@@ -97,13 +97,13 @@ class Mape(evaluate.Metric):
     def _get_feature_types(self):
         if self.config_name == "multilist":
             return {
-                "predictions": datasets.Sequence(datasets.Value("float")),
-                "references": datasets.Sequence(datasets.Value("float")),
+                "predictions": datasets.Sequence(datasets.Value("float64")),
+                "references": datasets.Sequence(datasets.Value("float64")),
             }
         else:
             return {
-                "predictions": datasets.Value("float"),
-                "references": datasets.Value("float"),
+                "predictions": datasets.Value("float64"),
+                "references": datasets.Value("float64"),
             }
 
     def _compute(self, predictions, references, sample_weight=None, multioutput="uniform_average"):
