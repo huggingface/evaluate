@@ -2,7 +2,7 @@ import os
 import pickle
 import tempfile
 import time
-from multiprocessing import Pool
+from multiprocessing import Pool, get_context
 from unittest import TestCase, mock
 
 import pytest
@@ -93,6 +93,8 @@ def properly_del_metric(metric):
             metric.filelock.release()
         if metric.rendez_vous_lock is not None:
             metric.rendez_vous_lock.release()
+        if getattr(metric, "busy_lock", None) is not None:
+            metric.busy_lock.release()
         del metric.writer
         del metric.data
         del metric
@@ -148,6 +150,54 @@ def metric_add_and_compute(arg):
         time.sleep(wait)
         results = metric.compute()
         return results
+    finally:
+        properly_del_metric(metric)
+
+
+def metric_compute_several_rounds(arg):
+    """Reuse one metric instance across rounds in each worker process."""
+    metric = None
+    try:
+        num_process, process_id, rounds, exp_id, cache_dir, wait = arg
+        metric = DummyMetric(
+            num_process=num_process, process_id=process_id, experiment_id=exp_id, cache_dir=cache_dir, timeout=5
+        )
+        results = []
+        for preds, refs in rounds:
+            time.sleep(wait)
+            results.append(metric.compute(predictions=preds, references=refs))
+        return results
+    finally:
+        properly_del_metric(metric)
+
+
+def metric_compute_mixed_lifetime_rounds(rank, recreate, num_process, exp_id, cache_dir, barrier, result_queue):
+    """Run consecutive synchronized rounds where each rank may recreate its metric instance."""
+    metric = None
+    try:
+        refs = [rank * 2, rank * 2 + 1]
+        rounds = [
+            (refs, refs),
+            ([r + 10 for r in refs], refs),
+            (refs, refs),
+        ]
+        results = []
+        for round_preds, round_refs in rounds:
+            if metric is None or recreate:
+                metric = DummyMetric(
+                    num_process=num_process,
+                    process_id=rank,
+                    experiment_id=exp_id,
+                    cache_dir=cache_dir,
+                    timeout=5,
+                )
+            results.append(metric.compute(predictions=round_preds, references=round_refs))
+            barrier.wait(timeout=15)
+        data_dir = os.path.join(cache_dir, "dummy_metric", "default")
+        leftover_arrow = [name for name in os.listdir(data_dir) if name.endswith(".arrow")]
+        result_queue.put((rank, results, leftover_arrow))
+    except Exception as err:
+        result_queue.put((rank, err, []))
     finally:
         properly_del_metric(metric)
 
@@ -414,6 +464,52 @@ class TestMetric(TestCase):
                     process_id=0,
                     cache_dir=tmp_dir,
                 )
+
+    def test_distributed_metrics_several_rounds(self):
+        with tempfile.TemporaryDirectory() as tmp_dir, Pool(processes=2) as pool:
+            (preds_0, refs_0), (preds_1, refs_1) = DummyMetric.distributed_predictions_and_references()
+            rounds_0 = [(preds_0, refs_0), (refs_0, refs_0)] * 2
+            rounds_1 = [(preds_1, refs_1), (refs_1, refs_1)] * 2
+            # Let the non-main worker start its next compute while rank 0 is still gathering results.
+            results = pool.map(
+                metric_compute_several_rounds,
+                [(2, 0, rounds_0, "repeated", tmp_dir, 0.2), (2, 1, rounds_1, "repeated", tmp_dir, 0)],
+            )
+            expected = [DummyMetric.distributed_expected_results(), {"accuracy": 1.0, "set_equality": True}]
+            self.assertEqual(results[0], expected * 2)
+            self.assertEqual(results[1], [None] * 4)
+
+    def test_distributed_metrics_mixed_instance_lifetimes(self):
+        expected_rank0 = [
+            {"accuracy": 1.0, "set_equality": True},
+            {"accuracy": 0.0, "set_equality": False},
+            {"accuracy": 1.0, "set_equality": True},
+        ]
+        ctx = get_context("spawn")
+        for recreate_flags in [(False, False), (True, True), (True, False), (False, True)]:
+            with tempfile.TemporaryDirectory() as tmp_dir:
+                barrier = ctx.Barrier(2)
+                result_queue = ctx.Queue()
+                procs = [
+                    ctx.Process(
+                        target=metric_compute_mixed_lifetime_rounds,
+                        args=(rank, recreate_flags[rank], 2, "mixed_lifetimes", tmp_dir, barrier, result_queue),
+                    )
+                    for rank in range(2)
+                ]
+                for proc in procs:
+                    proc.start()
+                for proc in procs:
+                    proc.join(timeout=30)
+                    self.assertEqual(proc.exitcode, 0)
+                by_rank = {}
+                for _ in range(2):
+                    rank, res, leftover_arrow = result_queue.get(timeout=5)
+                    by_rank[rank] = (res, leftover_arrow)
+                self.assertEqual(by_rank[0][0], expected_rank0[:3])
+                self.assertEqual(by_rank[1][0], [None, None, None])
+                self.assertEqual(by_rank[0][1], [])
+                self.assertEqual(by_rank[1][1], [])
 
     def test_dummy_metric_pickle(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
