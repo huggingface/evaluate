@@ -86,10 +86,10 @@ Example with multi-dimensional lists, and the `raw_values` config:
 >>> references = [[0.1, 2], [-1, 2], [8, -5]]
 >>> results = mape_metric.compute(predictions=predictions, references=references)
 >>> print(results)
-{'mape': 0.8874...}
+{'mape': 0.8875}
 >>> results = mape_metric.compute(predictions=predictions, references=references, multioutput='raw_values')
 >>> print(results)
-{'mape': array([1.3749..., 0.4])}
+{'mape': array([1.375, 0.4])}
 ```
 
 ## Limitations and Bias
